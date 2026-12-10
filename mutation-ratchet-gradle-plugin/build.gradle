@@ -1,0 +1,38 @@
+// The Gradle plugin: two tasks that call the core on PIT's report and the baseline file.
+plugins {
+    id 'java-gradle-plugin'
+}
+
+// A property of gradle.properties at the top of the repository, asked for by name: a module's own
+// lookup of it through its parent ends with Gradle 10
+def gradleProperty = { String name -> providers.gradleProperty(name).get() }
+def repository = "${gradleProperty('projectScmProviderUrl')}${gradleProperty('projectHolderUsername')}/${rootProject.name}"
+
+dependencies {
+    implementation project(':mutation-ratchet-core')
+}
+
+gradlePlugin {
+    website = repository
+    vcsUrl = "${repository}.git"
+    plugins {
+        mutationRatchet {
+            id = 'io.github.astrapi69.mutation-ratchet'
+            implementationClass = 'io.github.astrapi69.mutation.ratchet.gradle.MutationRatchetPlugin'
+            displayName = 'mutation-ratchet'
+            description = "A ratchet for mutation testing with PIT: mutationRatchetCheck fails the build when " +
+                    "the detected mutants of PIT's report are not the lines of the baseline file in the " +
+                    "repository, mutationRatchetUpdate rewrites that file"
+        }
+    }
+}
+
+// The functional tests run the plugin in builds of their own on the Gradle versions named in
+// gradle.properties, with the reports and files of the script's tests: a change of those runs the
+// tests again instead of taking their result from the build cache
+tasks.named('test', Test) {
+    systemProperty 'functionalTestGradleVersions', gradleProperty('functionalTestGradleVersions')
+    inputs.dir(rootProject.file('tests/fixtures'))
+            .withPropertyName('fixturesOfTheScript')
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+}
