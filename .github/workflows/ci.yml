@@ -59,13 +59,14 @@ jobs:
           baseline: tests/fixtures/all-detected.baseline.txt
           artifact-name: never-uploaded
 
-      - name: update writes the file from the report
+      - name: update writes the file from the report and uploads it
         id: updated
         uses: ./
         with:
           mode: update
           report: tests/fixtures/new-tested-code.xml
           baseline: ${{ runner.temp }}/updated-baseline.txt
+          artifact-name: updated-baseline
 
       - name: The four calls had the expected results
         env:
@@ -87,7 +88,8 @@ jobs:
           diff <(grep -v '^#' tests/fixtures/new-tested-code.baseline.txt) <(grep -v '^#' "${UPDATED_FILE}")
           echo "all four calls as expected"
 
-  # The artifact of the failed check holds the 13 mutants the run still detects.
+  # The artifact of the failed check holds the 13 mutants the run still detects, the one of
+  # update the 18 of the report with new tested code.
   action-artifact:
     needs: action
     runs-on: ubuntu-latest
@@ -104,3 +106,16 @@ jobs:
           ls -l downloaded
           test "$(grep -v '^#' downloaded/all-detected.baseline.txt | grep -c .)" = 13
           echo "13 detected mutants, as in the report"
+
+      - name: Download the file update wrote
+        uses: actions/download-artifact@v8
+        with:
+          name: updated-baseline
+          path: updated
+
+      - name: It holds the 18 detected mutants of the report
+        run: |
+          set -euo pipefail
+          ls -l updated
+          test "$(grep -v '^#' updated/updated-baseline.txt | grep -c .)" = 18
+          echo "18 detected mutants, as in the report"
