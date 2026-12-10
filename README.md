@@ -19,8 +19,10 @@ The book's companion project [mutantenjagd](https://github.com/astrapi69/mutante
 and measured it in three cases: a test class deleted, a test weakened, new tested code added. The chapter prints the
 outputs of the first and the last case.
 
-This repository takes that script over. Its comparison is the one the book describes; its messages now name this
-repository instead of the companion project, and tests pin them. The four PIT reports under `tests/fixtures/` are byte
+This repository takes that script over. Its comparison is the one the book describes. Three things changed: the call
+its messages print for a rewrite is `mutation-ratchet.py update <mutations.xml> <file>` instead of the companion
+project's script path, the file it writes names this repository in its header, and a baseline file that is not UTF-8
+ends with exit code 2 instead of a traceback. Tests pin all three. The four PIT reports under `tests/fixtures/` are byte
 for byte the reports of one measurement run of the companion project for chapter 8; the two `.baseline.txt` files there
 are checked by hand: the detected mutants of two of those reports, as the tests expect them.
 
@@ -60,7 +62,9 @@ written, or the mode is wrong). The action fails on 1 and 2.
 The action runs `python3` with the standard library only. Its tests run on `ubuntu-latest` (an Ubuntu 26.04 image with
 Python 3.14 in December 2026); other runners are not tested yet.
 
-Pin the action to a full commit SHA, as GitHub recommends for third-party actions. There is no release yet. Releases
+Pin the action to a full-length commit SHA, or lock it in a workflow dependency lockfile: GitHub's
+[secure use reference](https://docs.github.com/en/actions/reference/security/secure-use) names the lockfile as the
+strongest protection and SHA pinning for repositories that cannot adopt one. There is no release yet. Releases
 will get fixed tags only, the first one `v1.0.0`; no tag is ever moved, so there will be no `v1`.
 
 ## The baseline file
