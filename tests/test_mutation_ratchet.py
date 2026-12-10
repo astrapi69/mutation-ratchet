@@ -182,6 +182,20 @@ class MutationRatchetTest(unittest.TestCase):
         self.assertEqual(2, done.returncode)
         self.assertIn("broken.xml", done.stderr)
 
+    def test_a_report_that_declares_an_unknown_encoding(self):
+        done = self.check(self.write("unknown.xml", "<?xml version=\"1.0\" encoding=\"no-such-codec\"?>\n<mutations/>\n"))
+
+        self.assertEqual(1, done.returncode)
+        self.assertIn("LookupError", done.stderr)
+        self.assertNotIn("ratchet:", done.stdout)
+
+    def test_a_report_that_declares_a_multi_byte_encoding(self):
+        done = self.check(self.write("shift-jis.xml", "<?xml version=\"1.0\" encoding=\"Shift_JIS\"?>\n<mutations/>\n"))
+
+        self.assertEqual(1, done.returncode)
+        self.assertIn("multi-byte encodings are not supported", done.stderr)
+        self.assertNotIn("ratchet:", done.stdout)
+
     def test_a_baseline_file_that_is_not_utf_8(self):
         with open(self.baseline, "wb") as handle:
             handle.write(b"\xff\n")
