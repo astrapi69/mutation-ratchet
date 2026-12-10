@@ -33,6 +33,11 @@ import org.gradle.api.file.RegularFileProperty;
 public abstract class MutationRatchetExtension
 {
 
+	/** Made by Gradle when the plugin is applied; a build script only sets its properties. */
+	public MutationRatchetExtension()
+	{
+	}
+
 	/**
 	 * PIT's report, the file {@code mutations.xml}. Unless set, it is
 	 * {@code build/reports/pitest/mutations.xml}: there the plugin {@code info.solidsoft.pitest}

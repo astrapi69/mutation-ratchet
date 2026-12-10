@@ -39,6 +39,11 @@ import io.github.astrapi69.mutation.ratchet.Outcome;
 public abstract class MutationRatchetCheck extends MutationRatchetTask
 {
 
+	/** Made by Gradle when the task is registered. */
+	public MutationRatchetCheck()
+	{
+	}
+
 	@Override
 	Outcome call(MutationRatchet ratchet, Path report, Path baseline)
 	{

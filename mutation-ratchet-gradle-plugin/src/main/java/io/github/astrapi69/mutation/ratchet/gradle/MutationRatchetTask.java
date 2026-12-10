@@ -57,6 +57,11 @@ public abstract class MutationRatchetTask extends DefaultTask
 		+ "With the plugin info.solidsoft.pitest: "
 		+ "pitest { outputFormats = ['XML', 'HTML']; timestampedReports = false }";
 
+	/** For the two tasks of the plugin, which Gradle makes. */
+	protected MutationRatchetTask()
+	{
+	}
+
 	/**
 	 * PIT's report, the file {@code mutations.xml}. Unless set, the place the extension names.
 	 *

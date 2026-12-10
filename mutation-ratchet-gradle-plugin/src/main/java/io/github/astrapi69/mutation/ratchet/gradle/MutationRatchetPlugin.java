@@ -62,6 +62,11 @@ public class MutationRatchetPlugin implements Plugin<Project>
 	/** The group the tasks are listed under. */
 	static final String GROUP = "verification";
 
+	/** Made by Gradle where a build applies the plugin. */
+	public MutationRatchetPlugin()
+	{
+	}
+
 	@Override
 	public void apply(Project project)
 	{
