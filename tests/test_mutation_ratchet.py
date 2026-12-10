@@ -232,6 +232,30 @@ class MutationRatchetTest(unittest.TestCase):
         self.assertEqual(0, self.check(fixture("new-tested-code.xml")).returncode)
         self.assertEqual(1, self.check(fixture("all-detected.xml")).returncode)
 
+    # the call that rewrites the file, as the messages and the file name it
+
+    def test_a_failed_check_names_the_call_that_rewrites_the_file(self):
+        done = self.check(fixture("test-weakened.xml"))
+
+        self.assertIn("rewrite the file and commit it: python3 .github/scripts/mutation-ratchet.py update "
+                      "<mutations.xml> " + self.baseline + "\n", done.stdout)
+
+    def test_a_missing_file_names_the_call_that_makes_it(self):
+        missing = os.path.join(self.directory.name, "missing.txt")
+
+        done = self.check(fixture("all-detected.xml"), missing)
+
+        self.assertIn("make it with: python3 .github/scripts/mutation-ratchet.py update <mutations.xml> " + missing,
+                      done.stderr)
+
+    def test_the_written_file_names_the_check_and_the_call_that_rewrites_it(self):
+        self.update(fixture("all-detected.xml"))
+        header = [line for line in read(self.baseline).split("\n") if line.startswith("#")]
+
+        self.assertIn("# The workflow \"Mutation testing\" fails when the detected mutants of a run are not these lines.",
+                      header)
+        self.assertIn("# python3 .github/scripts/mutation-ratchet.py update <mutations.xml> <this file>", header)
+
 
 if __name__ == "__main__":
     unittest.main()
