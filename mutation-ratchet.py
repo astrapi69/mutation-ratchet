@@ -51,7 +51,7 @@ def load_report(path):
     """Returns two counters of mutant lines: every mutant of the report, and the detected ones."""
     try:
         mutations = ET.parse(path).getroot().findall("mutation")
-    except (OSError, ET.ParseError) as error:
+    except (OSError, ET.ParseError, LookupError, ValueError) as error:
         stop("cannot read the report %s: %s" % (path, error))
     every, detected = Counter(), Counter()
     for mutation in mutations:
