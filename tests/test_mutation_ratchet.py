@@ -182,6 +182,16 @@ class MutationRatchetTest(unittest.TestCase):
         self.assertEqual(2, done.returncode)
         self.assertIn("broken.xml", done.stderr)
 
+    def test_a_baseline_file_that_is_not_utf_8(self):
+        with open(self.baseline, "wb") as handle:
+            handle.write(b"\xff\n")
+
+        done = self.check(fixture("all-detected.xml"))
+
+        self.assertEqual(1, done.returncode)
+        self.assertIn("UnicodeDecodeError", done.stderr)
+        self.assertNotIn("ratchet:", done.stdout)
+
     def test_a_wrong_call_exits_with_2_and_prints_the_usage(self):
         for args in ((), ("check",), ("check", fixture("all-detected.xml")),
                      ("compare", fixture("all-detected.xml"), self.baseline),
