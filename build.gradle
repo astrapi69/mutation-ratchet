@@ -1,0 +1,65 @@
+plugins {
+    alias(libs.plugins.spotless.plugin.gradle)
+}
+
+// The files at the top of the repository; each module formats its own Java sources and build file
+spotless {
+    format "misc", {
+        target "*.gradle", "*.md", ".gitignore"
+
+        trimTrailingWhitespace()
+        leadingTabsToSpaces()
+        endWithNewline()
+    }
+}
+
+// Named here because a module's own lookup of the catalog through its parent ends with Gradle 10
+def junitJupiter = libs.junit.jupiter
+def junitPlatformLauncher = libs.junit.platform.launcher
+
+subprojects {
+    apply plugin: 'java-library'
+    apply plugin: 'com.diffplug.spotless'
+
+    group = "$groupPackage" as Object
+    version = "$projectVersion" as Object
+    description = "$projectDescription"
+
+    repositories {
+        mavenCentral()
+    }
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of("$projectBuildJdk")
+        }
+        withSourcesJar()
+        withJavadocJar()
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = "UTF-8"
+    }
+
+    // What is published runs in the build of whoever uses it, on that build's JDK, so the main
+    // classes are compiled for the release in projectReleaseTarget; the tests run only here, on the
+    // build's own JDK (JUnit 6 needs Java 17)
+    tasks.named('compileJava', JavaCompile) {
+        options.release = Integer.valueOf("$projectReleaseTarget")
+    }
+
+    dependencies {
+        testImplementation junitJupiter
+        testRuntimeOnly junitPlatformLauncher
+    }
+
+    tasks.withType(Test).configureEach {
+        useJUnitPlatform()
+        testLogging {
+            events "failed"
+            exceptionFormat = "full"
+        }
+    }
+
+    apply from: rootProject.file("gradle/formatting.gradle")
+}
