@@ -70,15 +70,15 @@ import org.xml.sax.SAXParseException;
  * reads beyond those the script reads, and that it refuses a report with a document type
  * declaration, which a report of PIT does not have.
  * <p>
- * An instance keeps no state of a call and can be used for any number of calls.
+ * An instance keeps no state of a call and can be used for any number of calls
  */
 public final class MutationRatchet
 {
 
-	/** What the call that rewrites the file is asked for when it stands in the file itself. */
+	/** What the call that rewrites the file is asked for when it stands in the file itself */
 	private static final String THIS_FILE = "<this file>";
 
-	/** The comment lines at the head of a written file; the call that rewrites it follows. */
+	/** The comment lines at the head of a written file; the call that rewrites it follows */
 	private static final List<String> HEADER = List.of(
 		"# The detected mutants of the last accepted PIT run, one per line:",
 		"# class | method | mutator | description",
@@ -93,7 +93,7 @@ public final class MutationRatchet
 	private final Consumer<String> err;
 
 	/**
-	 * A ratchet that prints to the given places and names the given call for a rewrite.
+	 * A ratchet that prints to the given places and names the given call for a rewrite
 	 *
 	 * @param rewriteCall
 	 *            gives, for the path of a baseline file, the call that rewrites that file, as
@@ -120,7 +120,7 @@ public final class MutationRatchet
 	/**
 	 * Compares the detected mutants of the report with the lines of the baseline file and prints
 	 * every difference: a mutant that is no longer detected, one that is gone from the report, and
-	 * a new detected one that the file does not hold yet. Never writes.
+	 * a new detected one that the file does not hold yet. Never writes
 	 *
 	 * @param report
 	 *            PIT's report, the file {@code mutations.xml}
@@ -150,7 +150,7 @@ public final class MutationRatchet
 	/**
 	 * Rewrites the baseline file from the report: comment lines that say what the file is, then one
 	 * line per detected mutant, sorted by code point. The file is written in UTF-8 with a line feed
-	 * after every line, on every platform. A report without mutants leaves the file as it is.
+	 * after every line, on every platform. A report without mutants leaves the file as it is
 	 *
 	 * @param report
 	 *            PIT's report, the file {@code mutations.xml}
@@ -201,7 +201,7 @@ public final class MutationRatchet
 		return report;
 	}
 
-	/** The lines of the file that name a mutant, each with the number of times it stands there. */
+	/** The lines of the file that name a mutant, each with the number of times it stands there */
 	private Map<String, Integer> linesOf(Path path) throws CannotWork
 	{
 		Map<String, Integer> lines = new HashMap<>();
@@ -312,7 +312,7 @@ public final class MutationRatchet
 		return Outcome.CANNOT_WORK;
 	}
 
-	/** The name of the file without its directories, which is what the messages call it. */
+	/** The name of the file without its directories, which is what the messages call it */
 	private static String nameOf(Path path)
 	{
 		Path name = path.getFileName();
@@ -321,7 +321,7 @@ public final class MutationRatchet
 
 	/**
 	 * Why the report or the file could not be read or written. For a missing file and a refused
-	 * access the JDK's message is only the path, which the line already holds.
+	 * access the JDK's message is only the path, which the line already holds
 	 */
 	private static String reasonOf(Exception e)
 	{
@@ -342,7 +342,7 @@ public final class MutationRatchet
 		return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
 	}
 
-	/** Ends a call that cannot do its work, with the lines to print about it. */
+	/** Ends a call that cannot do its work, with the lines to print about it */
 	private static final class CannotWork extends Exception
 	{
 

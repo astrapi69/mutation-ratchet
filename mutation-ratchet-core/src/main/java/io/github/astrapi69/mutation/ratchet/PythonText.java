@@ -30,12 +30,12 @@ import java.util.Comparator;
  * Text as the script handles it, which is as Python handles it: what counts as white space, and the
  * order of two strings. The JDK's own notions are not these. {@link Character#isWhitespace} leaves
  * out the no-break spaces, and {@link String#compareTo} orders by UTF-16 code unit, which puts the
- * characters above U+FFFF before those from U+E000 to U+FFFF.
+ * characters above U+FFFF before those from U+E000 to U+FFFF
  */
 final class PythonText
 {
 
-	/** The order of Python's {@code sorted} for strings: by code point. */
+	/** The order of Python's {@code sorted} for strings: by code point */
 	static final Comparator<String> BY_CODE_POINT = PythonText::compare;
 
 	private PythonText()
@@ -44,7 +44,7 @@ final class PythonText
 
 	/**
 	 * Whether Python's {@code str.split} and {@code str.strip} take the character for white space.
-	 * All of these are in the basic plane, so a char is enough.
+	 * All of these are in the basic plane, so a char is enough
 	 */
 	static boolean isSpace(char c)
 	{
@@ -53,7 +53,7 @@ final class PythonText
 			|| c == 0x202F || c == 0x205F || c == 0x3000;
 	}
 
-	/** Python's {@code text.strip()}: the text without the white space at its ends. */
+	/** Python's {@code text.strip()}: the text without the white space at its ends */
 	static String strip(String text)
 	{
 		int start = 0;
@@ -71,7 +71,7 @@ final class PythonText
 
 	/**
 	 * Python's {@code " ".join(text.split())}: the words of the text with one space between them, a
-	 * word being what stands between white space.
+	 * word being what stands between white space
 	 */
 	static String words(String text)
 	{

@@ -49,7 +49,7 @@ import io.github.astrapi69.mutation.ratchet.Scripted.Done;
 
 /**
  * The tests of the script, one for one, against the core: check and update against a baseline file,
- * with the reports of the companion project as fixtures.
+ * with the reports of the companion project as fixtures
  */
 class MutationRatchetTest
 {
@@ -367,7 +367,7 @@ class MutationRatchetTest
 
 	/**
 	 * A report of PIT has no document type declaration, and a parser that follows one can be made
-	 * to read other files and to fill the memory. So the core refuses it.
+	 * to read other files and to fill the memory. So the core refuses it
 	 */
 	@Test
 	void aReportWithADocumentTypeDeclarationCannotWork()

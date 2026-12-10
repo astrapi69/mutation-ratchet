@@ -51,15 +51,15 @@ import org.xml.sax.SAXParseException;
  * A mutant is a {@code mutation} element directly under the root, and it is a detected one when its
  * attribute {@code detected} is {@code true}. A field of the line is the text of the first child
  * element of that name, up to the first element inside it, with every run of white space as one
- * space. This is how the script reads the report, and the tests hold the two against each other.
+ * space. This is how the script reads the report, and the tests hold the two against each other
  */
 final class PitReport
 {
 
-	/** The feature of the JDK's parser that refuses a document type declaration. */
+	/** The feature of the JDK's parser that refuses a document type declaration */
 	private static final String NO_DOCUMENT_TYPE = "http://apache.org/xml/features/disallow-doctype-decl";
 
-	/** Every problem the parser names ends the reading, and none is printed by the parser. */
+	/** Every problem the parser names ends the reading, and none is printed by the parser */
 	private static final ErrorHandler STRICT = new ErrorHandler()
 	{
 		@Override
@@ -94,7 +94,7 @@ final class PitReport
 
 	/**
 	 * Reads the report. It is not an error here that a report holds no mutant; {@link #total()}
-	 * says so.
+	 * says so
 	 */
 	static PitReport read(Path path) throws IOException, SAXException, ParserConfigurationException
 	{
@@ -109,31 +109,31 @@ final class PitReport
 		return report;
 	}
 
-	/** How many mutants the report holds. */
+	/** How many mutants the report holds */
 	int total()
 	{
 		return total;
 	}
 
-	/** How many of them are detected. */
+	/** How many of them are detected */
 	int found()
 	{
 		return found;
 	}
 
-	/** How often the report holds the mutant of this line, detected or not. */
+	/** How often the report holds the mutant of this line, detected or not */
 	int every(String line)
 	{
 		return every.getOrDefault(line, 0);
 	}
 
-	/** How often the report holds the mutant of this line as a detected one. */
+	/** How often the report holds the mutant of this line as a detected one */
 	int detected(String line)
 	{
 		return detected.getOrDefault(line, 0);
 	}
 
-	/** The lines of the detected mutants in the order of the file, each with its number. */
+	/** The lines of the detected mutants in the order of the file, each with its number */
 	SortedMap<String, Integer> detected()
 	{
 		return detected;
@@ -154,7 +154,7 @@ final class PitReport
 	/**
 	 * The root of the document. The parser is the JDK's own, whatever else is on the class path of
 	 * the build that runs this, and it reads nothing but the report: no document type declaration,
-	 * so no entity of the document's own making, and no other file.
+	 * so no entity of the document's own making, and no other file
 	 */
 	private static Element root(Path path)
 		throws IOException, SAXException, ParserConfigurationException
@@ -177,7 +177,7 @@ final class PitReport
 	/**
 	 * The line of a mutant, without white space at its ends, as a line of the file is read: an
 	 * empty first or last field would otherwise leave the space of the separator there, and the
-	 * written line would not be the line that is read.
+	 * written line would not be the line that is read
 	 */
 	private static String line(Element mutation)
 	{
@@ -199,7 +199,7 @@ final class PitReport
 		return "";
 	}
 
-	/** Comments and processing instructions do not end the text, an element does. */
+	/** Comments and processing instructions do not end the text, an element does */
 	private static String textBeforeTheFirstElement(Node field)
 	{
 		StringBuilder text = new StringBuilder();
@@ -215,7 +215,7 @@ final class PitReport
 		return text.toString();
 	}
 
-	/** An element of this name in no namespace, which is how the script finds its elements. */
+	/** An element of this name in no namespace, which is how the script finds its elements */
 	private static boolean named(Node node, String name)
 	{
 		return node.getNodeType() == Node.ELEMENT_NODE && node.getNamespaceURI() == null

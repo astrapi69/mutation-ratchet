@@ -26,23 +26,23 @@ package io.github.astrapi69.mutation.ratchet;
 
 /**
  * How a call of the ratchet ended. The exit codes are those of the script
- * {@code mutation-ratchet.py}, so that a build can hand them on unchanged.
+ * {@code mutation-ratchet.py}, so that a build can hand them on unchanged
  */
 public enum Outcome
 {
 
 	/**
 	 * The call did its work: for a check, the detected mutants of the report are the lines of the
-	 * baseline file; for an update, the file is written.
+	 * baseline file; for an update, the file is written
 	 */
 	OK(0),
 
-	/** A check found that the detected mutants of the report are not the lines of the file. */
+	/** A check found that the detected mutants of the report are not the lines of the file */
 	DIFFERENT(1),
 
 	/**
 	 * The call could not do its work: the report or the file cannot be read, the report holds no
-	 * mutants, or the file cannot be written.
+	 * mutants, or the file cannot be written
 	 */
 	CANNOT_WORK(2);
 
@@ -54,7 +54,7 @@ public enum Outcome
 	}
 
 	/**
-	 * The exit code of the script for this outcome.
+	 * The exit code of the script for this outcome
 	 *
 	 * @return 0 for {@link #OK}, 1 for {@link #DIFFERENT}, 2 for {@link #CANNOT_WORK}
 	 */

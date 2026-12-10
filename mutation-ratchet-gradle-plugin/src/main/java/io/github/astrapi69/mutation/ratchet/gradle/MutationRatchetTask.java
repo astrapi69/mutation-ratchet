@@ -47,25 +47,25 @@ import io.github.astrapi69.mutation.ratchet.Outcome;
  * What the core prints goes to the log of the build, and the task fails unless the outcome is
  * {@link Outcome#OK}. The lines of a check that found a difference are logged as errors, so that a
  * quiet build shows them too. The task reads both files when it runs and keeps nothing between
- * builds, so it runs on every call.
+ * builds, so it runs on every call
  */
 @DisableCachingByDefault(because = "Abstract super-class, not to be instantiated directly")
 public abstract class MutationRatchetTask extends DefaultTask
 {
 
-	/** Said after the message of the core when there is no report where the task looks for it. */
+	/** Said after the message of the core when there is no report where the task looks for it */
 	static final String WHAT_PIT_HAS_TO_WRITE = "PIT writes mutations.xml only when its output "
 		+ "formats hold XML, and to a fixed place only when its reports are not time-stamped. "
 		+ "With the plugin info.solidsoft.pitest: "
 		+ "pitest { outputFormats = ['XML', 'HTML']; timestampedReports = false }";
 
-	/** For the two tasks of the plugin, which Gradle makes. */
+	/** For the two tasks of the plugin, which Gradle makes */
 	protected MutationRatchetTask()
 	{
 	}
 
 	/**
-	 * PIT's report, the file {@code mutations.xml}. Unless set, the place the extension names.
+	 * PIT's report, the file {@code mutations.xml}. Unless set, the place the extension names
 	 *
 	 * @return the place of the report
 	 */
@@ -73,7 +73,7 @@ public abstract class MutationRatchetTask extends DefaultTask
 	public abstract RegularFileProperty getReport();
 
 	/**
-	 * The baseline file. Unless set, the place the extension names.
+	 * The baseline file. Unless set, the place the extension names
 	 *
 	 * @return the place of the baseline file
 	 */
@@ -83,14 +83,14 @@ public abstract class MutationRatchetTask extends DefaultTask
 	/**
 	 * The call that rewrites the baseline file, as a person would type it. A failed check names it,
 	 * and it stands in the comment at the head of a written file. Unless set, the wrapper with the
-	 * update task of this project.
+	 * update task of this project
 	 *
 	 * @return the call that rewrites the baseline file
 	 */
 	@Internal
 	public abstract Property<String> getRewriteCall();
 
-	/** Calls the core on the report and the baseline file and ends as its outcome says. */
+	/** Calls the core on the report and the baseline file and ends as its outcome says */
 	@TaskAction
 	public void run()
 	{
@@ -120,6 +120,6 @@ public abstract class MutationRatchetTask extends DefaultTask
 		}
 	}
 
-	/** The one call of the core that the task is for. */
+	/** The one call of the core that the task is for */
 	abstract Outcome call(MutationRatchet ratchet, Path report, Path baseline);
 }

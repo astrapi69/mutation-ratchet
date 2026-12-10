@@ -53,7 +53,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  * Runs {@code io.github.astrapi69.mutation-ratchet} the way a project that uses it does: in a
  * Gradle build of its own, through TestKit, on every Gradle version in
  * {@code functionalTestGradleVersions}. The reports and the baseline files are those of the
- * script's tests. PIT itself never runs here: its report lies where PIT would have written it.
+ * script's tests. PIT itself never runs here: its report lies where PIT would have written it
  */
 class MutationRatchetPluginFunctionalTest
 {
@@ -355,13 +355,13 @@ class MutationRatchetPluginFunctionalTest
 			.withPluginClasspath().withArguments(arguments).forwardOutput();
 	}
 
-	/** A fixture of the script's tests; the tests run in the module's directory. */
+	/** A fixture of the script's tests; the tests run in the module's directory */
 	private static Path fixture(String name)
 	{
 		return Path.of("..", "tests", "fixtures", name);
 	}
 
-	/** Puts a fixture of the script's tests into the project, over what is there. */
+	/** Puts a fixture of the script's tests into the project, over what is there */
 	private Path place(String fixture, String at)
 	{
 		try
@@ -426,7 +426,7 @@ class MutationRatchetPluginFunctionalTest
 		}
 	}
 
-	/** The lines of a baseline file that name a mutant. */
+	/** The lines of a baseline file that name a mutant */
 	private static List<String> mutantLines(Path path)
 	{
 		return read(path).lines().filter(line -> !line.isEmpty() && !line.startsWith("#"))

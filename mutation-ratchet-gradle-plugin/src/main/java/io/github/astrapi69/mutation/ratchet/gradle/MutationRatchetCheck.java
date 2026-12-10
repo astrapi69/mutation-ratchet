@@ -33,13 +33,13 @@ import io.github.astrapi69.mutation.ratchet.Outcome;
 
 /**
  * Fails the build when the detected mutants of PIT's report are not the lines of the baseline file,
- * and says for every difference what it is. Never writes.
+ * and says for every difference what it is. Never writes
  */
 @UntrackedTask(because = "The check is the result, and it is wanted on every call")
 public abstract class MutationRatchetCheck extends MutationRatchetTask
 {
 
-	/** Made by Gradle when the task is registered. */
+	/** Made by Gradle when the task is registered */
 	public MutationRatchetCheck()
 	{
 	}

@@ -57,26 +57,26 @@ import io.github.astrapi69.mutation.ratchet.Scripted.Done;
  * The core against the script it follows: both get the same report and the same file, and the core
  * has to end with the same exit code, print the same lines and write the same bytes. Only the
  * reason after the path in an error message is each side's own, since the platform words it. The
- * script runs with python3, which the build therefore needs.
+ * script runs with python3, which the build therefore needs
  */
 class ConformanceWithTheScriptTest
 {
 
 	static final Path SCRIPT = Path.of("..", "mutation-ratchet.py");
 
-	/** The reason of an error message: what follows the path of the report or of the file. */
+	/** The reason of an error message: what follows the path of the report or of the file */
 	static final Pattern REASON = Pattern.compile(
 		"^(cannot (?:read|write) the (?:report|baseline file) .*?): .*$", Pattern.MULTILINE);
 
 	/**
 	 * Code points that one side or the other could take for white space, and some that only look
-	 * like it. All of them may stand in an XML document.
+	 * like it. All of them may stand in an XML document
 	 */
 	static final int[] IN_A_REPORT = { 0x9, 0xA, 0xD, 0x20, 0x7F, 0x85, 0xA0, 0xAD, 0x1680, 0x180E,
 			0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200A,
 			0x200B, 0x2028, 0x2029, 0x202F, 0x205F, 0x2060, 0x3000, 0xFEFF };
 
-	/** The same for a line of the file, where control characters may stand as well. */
+	/** The same for a line of the file, where control characters may stand as well */
 	static final int[] IN_A_FILE = { 0x0, 0x9, 0xB, 0xC, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x7F,
 			0x85, 0xA0, 0xAD, 0x1680, 0x180E, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005,
 			0x2006, 0x2007, 0x2008, 0x2009, 0x200A, 0x200B, 0x2028, 0x2029, 0x202F, 0x205F, 0x2060,
@@ -85,7 +85,7 @@ class ConformanceWithTheScriptTest
 	@TempDir
 	Path directory;
 
-	/** What a run of the script left behind. */
+	/** What a run of the script left behind */
 	record Run(int exitCode, String stdout, String stderr) {
 	}
 
@@ -132,7 +132,7 @@ class ConformanceWithTheScriptTest
 		assertEquals(withoutTheReason(script.stderr()), withoutTheReason(core.stderr()));
 	}
 
-	/** check by the script, which has to end with the given exit code, and then by the core. */
+	/** check by the script, which has to end with the given exit code, and then by the core */
 	Done sameCheck(int exitCode, Path report, Path baseline)
 	{
 		Run script = script("check", report, baseline);
@@ -145,7 +145,7 @@ class ConformanceWithTheScriptTest
 
 	/**
 	 * update by the script, which has to end with the given exit code, and then by the core, both
-	 * into the same place: what the script wrote is taken away again before the core writes.
+	 * into the same place: what the script wrote is taken away again before the core writes
 	 */
 	Done sameUpdate(int exitCode, Path report, Path target)
 	{
@@ -162,7 +162,7 @@ class ConformanceWithTheScriptTest
 		return core;
 	}
 
-	/** The bytes of a file, or null where there is none. */
+	/** The bytes of a file, or null where there is none */
 	static byte[] bytesOf(Path path)
 	{
 		try
@@ -354,7 +354,7 @@ class ConformanceWithTheScriptTest
 		sameCheck(0, report, target());
 	}
 
-	/** The line has no white space at its ends, so the check right after the update passes. */
+	/** The line has no white space at its ends, so the check right after the update passes */
 	@Test
 	void aFirstAndALastFieldWithoutText()
 	{
@@ -541,7 +541,7 @@ class ConformanceWithTheScriptTest
 			|| codePoint >= 0xE000 && codePoint <= 0xFFFD;
 	}
 
-	/** The character as it stands in a document; a carriage return only reaches a field so. */
+	/** The character as it stands in a document; a carriage return only reaches a field so */
 	static String inXml(int codePoint)
 	{
 		switch (codePoint)
@@ -682,7 +682,7 @@ class ConformanceWithTheScriptTest
 	/**
 	 * The parser of the script reads a document type declaration and puts in the entities it
 	 * declares. The core refuses the declaration: a report of PIT has none, and a parser that
-	 * follows one can be made to read other files and to fill the memory.
+	 * follows one can be made to read other files and to fill the memory
 	 */
 	@Test
 	void theCoreRefusesTheDocumentTypeDeclarationThatTheScriptReads() throws IOException
@@ -708,7 +708,7 @@ class ConformanceWithTheScriptTest
 
 	/**
 	 * The parser of the script reads no encoding of more than one byte per character but UTF-8 and
-	 * UTF-16. The parser of the JDK does, and the core does not forbid it.
+	 * UTF-16. The parser of the JDK does, and the core does not forbid it
 	 */
 	@Test
 	void theCoreReadsAnEncodingOfSeveralBytesThatTheScriptCannotRead()
