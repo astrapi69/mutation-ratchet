@@ -26,3 +26,81 @@ jobs:
 
       - name: Tests of the ratchet script
         run: python3 -m unittest discover -s tests -v
+
+  # The action as a workflow uses it, against the fixtures of the script's tests.
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: check passes when the detected mutants are the lines of the file
+        id: clean
+        uses: ./
+        with:
+          report: tests/fixtures/all-detected.xml
+          baseline: tests/fixtures/all-detected.baseline.txt
+
+      - name: check fails when a test class is deleted, and uploads the file this run would write
+        id: deleted
+        continue-on-error: true
+        uses: ./
+        with:
+          report: tests/fixtures/test-class-deleted.xml
+          baseline: tests/fixtures/all-detected.baseline.txt
+          artifact-name: baseline-after-deletion
+
+      - name: check fails with 2 without a report, and uploads nothing
+        id: no-report
+        continue-on-error: true
+        uses: ./
+        with:
+          report: tests/fixtures/no-such-report.xml
+          baseline: tests/fixtures/all-detected.baseline.txt
+          artifact-name: never-uploaded
+
+      - name: update writes the file from the report
+        id: updated
+        uses: ./
+        with:
+          mode: update
+          report: tests/fixtures/new-tested-code.xml
+          baseline: ${{ runner.temp }}/updated-baseline.txt
+
+      - name: The four calls had the expected results
+        env:
+          CLEAN: ${{ steps.clean.outputs.exit-code }}
+          DELETED_OUTCOME: ${{ steps.deleted.outcome }}
+          DELETED: ${{ steps.deleted.outputs.exit-code }}
+          NO_REPORT_OUTCOME: ${{ steps.no-report.outcome }}
+          NO_REPORT: ${{ steps.no-report.outputs.exit-code }}
+          UPDATED: ${{ steps.updated.outputs.exit-code }}
+          UPDATED_FILE: ${{ runner.temp }}/updated-baseline.txt
+        run: |
+          set -euo pipefail
+          test "${CLEAN}" = 0
+          test "${DELETED_OUTCOME}" = failure
+          test "${DELETED}" = 1
+          test "${NO_REPORT_OUTCOME}" = failure
+          test "${NO_REPORT}" = 2
+          test "${UPDATED}" = 0
+          diff <(grep -v '^#' tests/fixtures/new-tested-code.baseline.txt) <(grep -v '^#' "${UPDATED_FILE}")
+          echo "all four calls as expected"
+
+  # The artifact of the failed check holds the 13 mutants the run still detects.
+  action-artifact:
+    needs: action
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the file the failed check uploaded
+        uses: actions/download-artifact@v8
+        with:
+          name: baseline-after-deletion
+          path: downloaded
+
+      - name: It holds the 13 detected mutants of the run
+        run: |
+          set -euo pipefail
+          ls -l downloaded
+          test "$(grep -v '^#' downloaded/all-detected.baseline.txt | grep -c .)" = 13
+          echo "13 detected mutants, as in the report"
