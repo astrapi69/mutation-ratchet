@@ -269,9 +269,8 @@ class MutationRatchetTest(unittest.TestCase):
                           "<mutatedMethod>limit</mutatedMethod><mutator>a.b.NegateConditionalsMutator</mutator>"
                           "<description>%s</description></mutation>\n</mutations>\n" % (mutated_class, description))
 
-    # Pinned as it is today: the line of a mutant whose first or last field is empty starts or ends
-    # with the space of the separator, the file is read without it, and so the check right after an
-    # update finds a difference.
+    # The line of a mutant has no white space at its ends, as the file is read: an empty first or
+    # last field leaves no space of the separator there, and the check right after an update passes.
 
     def test_update_and_check_of_a_mutant_whose_last_field_is_empty(self):
         report = self.report_with_one_mutant("org.example.Twice", "")
@@ -279,9 +278,10 @@ class MutationRatchetTest(unittest.TestCase):
         self.update(report)
         done = self.check(report)
 
-        self.assertEqual(["org.example.Twice | limit | NegateConditionalsMutator | "], mutant_lines(self.baseline))
-        self.assertEqual(1, done.returncode)
-        self.assertIn("ratchet: 0 no longer detected, 1 gone from the report, 1 new and detected\n", done.stdout)
+        self.assertEqual(["org.example.Twice | limit | NegateConditionalsMutator |"], mutant_lines(self.baseline))
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn("ratchet: the detected mutants of the report are the lines of mutation-baseline.txt\n",
+                      done.stdout)
 
     def test_update_and_check_of_a_mutant_whose_first_field_is_empty(self):
         report = self.report_with_one_mutant("", "negated conditional")
@@ -289,9 +289,10 @@ class MutationRatchetTest(unittest.TestCase):
         self.update(report)
         done = self.check(report)
 
-        self.assertEqual([" | limit | NegateConditionalsMutator | negated conditional"], mutant_lines(self.baseline))
-        self.assertEqual(1, done.returncode)
-        self.assertIn("ratchet: 0 no longer detected, 1 gone from the report, 1 new and detected\n", done.stdout)
+        self.assertEqual(["| limit | NegateConditionalsMutator | negated conditional"], mutant_lines(self.baseline))
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn("ratchet: the detected mutants of the report are the lines of mutation-baseline.txt\n",
+                      done.stdout)
 
     # the call that rewrites the file, as the messages and the file name it
 

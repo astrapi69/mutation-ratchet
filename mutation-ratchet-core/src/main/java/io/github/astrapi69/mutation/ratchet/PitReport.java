@@ -174,11 +174,17 @@ final class PitReport
 		}
 	}
 
+	/**
+	 * The line of a mutant, without white space at its ends, as a line of the file is read: an
+	 * empty first or last field would otherwise leave the space of the separator there, and the
+	 * written line would not be the line that is read.
+	 */
 	private static String line(Element mutation)
 	{
 		String mutator = text(mutation, "mutator");
-		return String.join(" | ", text(mutation, "mutatedClass"), text(mutation, "mutatedMethod"),
-			mutator.substring(mutator.lastIndexOf('.') + 1), text(mutation, "description"));
+		return PythonText.strip(
+			String.join(" | ", text(mutation, "mutatedClass"), text(mutation, "mutatedMethod"),
+				mutator.substring(mutator.lastIndexOf('.') + 1), text(mutation, "description")));
 	}
 
 	private static String text(Element mutation, String name)

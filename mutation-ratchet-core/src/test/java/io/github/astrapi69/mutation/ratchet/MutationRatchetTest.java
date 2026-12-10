@@ -463,9 +463,9 @@ class MutationRatchetTest
 				+ "</description></mutation></mutations>");
 	}
 
-	// Pinned as it is today: the line of a mutant whose first or last field is empty starts or ends
-	// with the space of the separator, the file is read without it, and so the check right after an
-	// update finds a difference.
+	// The line of a mutant has no white space at its ends, as the file is read: an empty first or
+	// last field leaves no space of the separator there, and the check right after an update
+	// passes.
 
 	@Test
 	void updateAndCheckOfAMutantWhoseLastFieldIsEmpty()
@@ -475,11 +475,11 @@ class MutationRatchetTest
 		update(report);
 		Done done = check(report);
 
-		assertEquals(List.of("org.example.Twice | limit | NegateConditionalsMutator | "),
+		assertEquals(List.of("org.example.Twice | limit | NegateConditionalsMutator |"),
 			mutantLines(baseline));
-		assertEquals(Outcome.DIFFERENT, done.outcome());
+		assertEquals(Outcome.OK, done.outcome());
 		assertContains(
-			"ratchet: 0 no longer detected, 1 gone from the report, 1 new and detected\n",
+			"ratchet: the detected mutants of the report are the lines of mutation-baseline.txt\n",
 			done.stdout());
 	}
 
@@ -491,11 +491,11 @@ class MutationRatchetTest
 		update(report);
 		Done done = check(report);
 
-		assertEquals(List.of(" | limit | NegateConditionalsMutator | negated conditional"),
+		assertEquals(List.of("| limit | NegateConditionalsMutator | negated conditional"),
 			mutantLines(baseline));
-		assertEquals(Outcome.DIFFERENT, done.outcome());
+		assertEquals(Outcome.OK, done.outcome());
 		assertContains(
-			"ratchet: 0 no longer detected, 1 gone from the report, 1 new and detected\n",
+			"ratchet: the detected mutants of the report are the lines of mutation-baseline.txt\n",
 			done.stdout());
 	}
 

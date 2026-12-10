@@ -354,7 +354,7 @@ class ConformanceWithTheScriptTest
 		sameCheck(0, report, target());
 	}
 
-	/** Pinned as it is today: the check right after the update finds a difference. */
+	/** The line has no white space at its ends, so the check right after the update passes. */
 	@Test
 	void aFirstAndALastFieldWithoutText()
 	{
@@ -362,7 +362,7 @@ class ConformanceWithTheScriptTest
 			mutation(true, "org.example.C", "m", "a.M", "")));
 
 		sameUpdate(0, report, target());
-		sameCheck(1, report, target());
+		sameCheck(0, report, target());
 	}
 
 	@Test
