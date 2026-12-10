@@ -237,24 +237,26 @@ class MutationRatchetTest(unittest.TestCase):
     def test_a_failed_check_names_the_call_that_rewrites_the_file(self):
         done = self.check(fixture("test-weakened.xml"))
 
-        self.assertIn("rewrite the file and commit it: python3 .github/scripts/mutation-ratchet.py update "
-                      "<mutations.xml> " + self.baseline + "\n", done.stdout)
+        self.assertIn("rewrite the file and commit it: mutation-ratchet.py update <mutations.xml> "
+                      + self.baseline + "\n", done.stdout)
+        self.assertNotIn(".github/scripts", done.stdout)
 
     def test_a_missing_file_names_the_call_that_makes_it(self):
         missing = os.path.join(self.directory.name, "missing.txt")
 
         done = self.check(fixture("all-detected.xml"), missing)
 
-        self.assertIn("make it with: python3 .github/scripts/mutation-ratchet.py update <mutations.xml> " + missing,
-                      done.stderr)
+        self.assertIn("make it with: mutation-ratchet.py update <mutations.xml> " + missing, done.stderr)
+        self.assertNotIn(".github/scripts", done.stderr)
 
     def test_the_written_file_names_the_check_and_the_call_that_rewrites_it(self):
         self.update(fixture("all-detected.xml"))
         header = [line for line in read(self.baseline).split("\n") if line.startswith("#")]
 
-        self.assertIn("# The workflow \"Mutation testing\" fails when the detected mutants of a run are not these lines.",
-                      header)
-        self.assertIn("# python3 .github/scripts/mutation-ratchet.py update <mutations.xml> <this file>", header)
+        self.assertIn("# mutation-ratchet (https://github.com/astrapi69/mutation-ratchet) fails when the detected "
+                      "mutants of a run", header)
+        self.assertIn("# mutation-ratchet.py update <mutations.xml> <this file>", header)
+        self.assertFalse([line for line in header if ".github/scripts" in line or "Mutation testing" in line])
 
 
 if __name__ == "__main__":

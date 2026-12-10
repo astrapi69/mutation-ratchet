@@ -25,12 +25,13 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 
 USAGE = "usage: mutation-ratchet.py check|update <mutations.xml> <baseline file>"
+REWRITE = "mutation-ratchet.py update <mutations.xml> %s"
 HEADER = (
     "# The detected mutants of the last accepted PIT run, one per line:\n"
     "# class | method | mutator | description\n"
-    "# The workflow \"Mutation testing\" fails when the detected mutants of a run are not these lines.\n"
-    "# Do not edit by hand. Rewrite with:\n"
-    "# python3 .github/scripts/mutation-ratchet.py update <mutations.xml> <this file>\n"
+    "# mutation-ratchet (https://github.com/astrapi69/mutation-ratchet) fails when the detected mutants of a run\n"
+    "# are not these lines. Do not edit by hand. Rewrite with:\n"
+    "# mutation-ratchet.py update <mutations.xml> <this file>\n"
 )
 
 
@@ -71,8 +72,7 @@ def load_baseline(path):
         with open(path, encoding="utf-8") as handle:
             lines = [line.strip() for line in handle]
     except OSError as error:
-        stop("cannot read the baseline file %s: %s\nmake it with: python3 .github/scripts/mutation-ratchet.py "
-             "update <mutations.xml> %s" % (path, error, path))
+        stop("cannot read the baseline file %s: %s\nmake it with: %s" % (path, error, REWRITE % path))
     return Counter(line for line in lines if line and not line.startswith("#"))
 
 
@@ -96,8 +96,7 @@ def check(report, path):
         print("ratchet: the detected mutants of the report are the lines of %s" % name)
         return 0
     print("ratchet: %d no longer detected, %d gone from the report, %d new and detected" % (len(lost), len(gone), len(new)))
-    print("ratchet: if this is the intended state, rewrite the file and commit it: "
-          "python3 .github/scripts/mutation-ratchet.py update <mutations.xml> %s" % path)
+    print("ratchet: if this is the intended state, rewrite the file and commit it: %s" % (REWRITE % path))
     return 1
 
 
