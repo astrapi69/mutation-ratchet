@@ -49,6 +49,112 @@ jobs:
       - name: Build, test and check the formatting
         run: ./gradlew build --warning-mode all
 
+      # The rehearsal of a publication, without a secret and without an upload (#2). The build can
+      # send its modules to Maven Central and to the Gradle Plugin Portal, and gradle/uploads.gradle
+      # says when it may. Whether those rules still stand on the tasks that send is nothing a test
+      # of the build shows: the first draft had them on tasks that only depend on the sending
+      # ones, the upload would have run before the rule, and the build was green. So every task
+      # that sends is called here against each rule, and has to end with the sentence of that
+      # rule. No step holds a token, so a call that passes the rules stops where the plugin for
+      # Maven Central finds none.
+      - name: Rehearsal, the deployment for Maven Central is built
+        run: |
+          ./gradlew nmcpZipAggregation --warning-mode all
+          unzip -l build/nmcp/zip/aggregation.zip
+
+      - name: Rehearsal without a key, an upload outside its rules is refused, each for its reason
+        run: |
+          set -uo pipefail
+          refused() {
+            local reason="$1"; shift
+            local out
+            if out="$("$@" 2>&1)"; then
+              echo "${out}"; echo "NOT REFUSED: $*"; return 1
+            fi
+            if ! grep -qF -- "${reason}" <<<"${out}"; then
+              echo "${out}"; echo "REFUSED FOR ANOTHER REASON THAN (${reason}): $*"; return 1
+            fi
+            echo "refused (${reason}): $*"
+          }
+          failed=0
+          outside="Uploads run only in the publishing workflow"
+          refused "${outside}" env GITHUB_ACTIONS= ./gradlew publishAggregationToCentralSnapshots || failed=1
+          refused "${outside}" env GITHUB_ACTIONS= ./gradlew publishAggregationToCentralPortal || failed=1
+          refused "${outside}" env GITHUB_ACTIONS= ./gradlew :mutation-ratchet-core:nmcpPublishAllPublicationsToCentralPortalSnapshots || failed=1
+          refused "${outside}" env GITHUB_ACTIONS= ./gradlew nmcpPublishDeployment -PnmcpDeploymentId=none || failed=1
+          refused "${outside}" env GITHUB_ACTIONS= ./gradlew :mutation-ratchet-gradle-plugin:publishPlugins -PprojectVersion=0.0.0 || failed=1
+          together="GPG_PRIVATE_KEY and GPG_PASSPHRASE must be set together"
+          refused "${together}" env GPG_PRIVATE_KEY=half ./gradlew publishAggregationToCentralSnapshots || failed=1
+          refused "${together}" env GPG_PASSPHRASE=half ./gradlew publishAggregationToCentralSnapshots || failed=1
+          unsigned="Refusing to publish 0.0.0 unsigned"
+          refused "${unsigned}" ./gradlew publishAggregationToCentralPortal -PprojectVersion=0.0.0 || failed=1
+          refused "${unsigned}" ./gradlew :mutation-ratchet-gradle-plugin:publishPlugins -PprojectVersion=0.0.0 || failed=1
+          # the counterpart: a snapshot in a workflow passes the rules, and stops where the plugin
+          # for Maven Central finds no token
+          refused "password is missing" ./gradlew publishAggregationToCentralSnapshots || failed=1
+          exit "${failed}"
+
+      # The key is made in this step, lives one day and stays in it: nothing of it goes through
+      # the environment file of the job, whose values the head of every later step prints
+      - name: Rehearsal with a key made for this run, everything is signed and a release leaves only from its tag
+        run: |
+          set -euo pipefail
+          GNUPGHOME="$(mktemp -d)"
+          export GNUPGHOME
+          chmod 700 "${GNUPGHOME}"
+          GPG_PASSPHRASE="$(openssl rand -hex 16)"
+          export GPG_PASSPHRASE
+          gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 \
+            --quick-generate-key "rehearsal <rehearsal@example.invalid>" rsa3072 sign 1d <<<"${GPG_PASSPHRASE}"
+          GPG_PRIVATE_KEY="$(gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 \
+            --armor --export-secret-keys <<<"${GPG_PASSPHRASE}")"
+          export GPG_PRIVATE_KEY
+
+          # the deployment for Maven Central: pom, module, jar, sources and Javadoc of two modules
+          ./gradlew nmcpZipAggregation -PprojectVersion=0.0.0 --warning-mode all
+          deployment="${RUNNER_TEMP}/deployment"
+          unzip -q build/nmcp/zip/aggregation.zip -d "${deployment}"
+          signed=0
+          while IFS= read -r file; do
+            gpg --batch --verify "${file}.asc" "${file}"
+            signed=$((signed + 1))
+          done < <(find "${deployment}" -type f \( -name "*.pom" -o -name "*.jar" -o -name "*.module" \) | sort)
+          echo "${signed} files of the deployment, each with a signature that verifies"
+          test "${signed}" = 10
+
+          # the Gradle plugin and its marker, as the Plugin Portal would get them: published into
+          # the repository in the build directory, since the validation of the Plugin Portal
+          # itself asks for the key of an account there
+          ./gradlew :mutation-ratchet-gradle-plugin:publishAllPublicationsToFunctionalTestRepository -PprojectVersion=0.0.0 --warning-mode all
+          repository=build/functional-test-repository/io/github/astrapi69
+          signed=0
+          while IFS= read -r file; do
+            gpg --batch --verify "${file}.asc" "${file}"
+            signed=$((signed + 1))
+          done < <(find "${repository}/mutation-ratchet-gradle-plugin/0.0.0" \
+            "${repository}/mutation-ratchet/io.github.astrapi69.mutation-ratchet.gradle.plugin/0.0.0" \
+            -type f \( -name "*.pom" -o -name "*.jar" -o -name "*.module" \) | sort)
+          echo "${signed} files of the Gradle plugin and its marker, each with a signature that verifies"
+          test "${signed}" = 6
+
+          refused() {
+            local reason="$1"; shift
+            local out
+            if out="$("$@" 2>&1)"; then
+              echo "${out}"; echo "NOT REFUSED: $*"; return 1
+            fi
+            if ! grep -qF -- "${reason}" <<<"${out}"; then
+              echo "${out}"; echo "REFUSED FOR ANOTHER REASON THAN (${reason}): $*"; return 1
+            fi
+            echo "refused (${reason}): $*"
+          }
+          failed=0
+          # the ref is named, so that the step says the same on whatever ref the workflow runs
+          tag="A release uploads only from its tag"
+          refused "${tag}" env GITHUB_REF=refs/heads/rehearsal ./gradlew publishAggregationToCentralPortal -PprojectVersion=0.0.0 || failed=1
+          refused "${tag}" env GITHUB_REF=refs/heads/rehearsal ./gradlew :mutation-ratchet-gradle-plugin:publishPlugins -PprojectVersion=0.0.0 || failed=1
+          exit "${failed}"
+
   # The action as a workflow uses it, against the fixtures of the script's tests.
   action:
     runs-on: ubuntu-latest
