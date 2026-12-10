@@ -106,6 +106,13 @@ The file does not make a loss impossible; it makes it visible where someone look
 One limit stays: the file holds detected mutants only. New code without a test produces mutants that were never
 detected, and the ratchet says nothing about them. That stays the job of a threshold; the ratchet complements it.
 
+## Releasing
+
+Work goes into `develop`; `main` takes releases only. A release is two pull requests: one into `develop` that writes
+the version's entry in [CHANGELOG.md](CHANGELOG.md), then one from `develop` into `main`. The workflow CI runs by
+`workflow_dispatch` on the merge commit on `main`; the master step follows when it is green: that commit gets the tag
+`vX.Y.Z` and a GitHub release with the CHANGELOG entry as its notes. Tags are never moved or deleted.
+
 ## Later
 
 A Maven and a Gradle plugin ([#2](https://github.com/astrapi69/mutation-ratchet/issues/2)).
