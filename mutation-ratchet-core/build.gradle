@@ -2,6 +2,8 @@
 // baseline file and rewrites the file, as mutation-ratchet.py at the top of the repository does.
 plugins {
     id 'maven-publish'
+    // goes to Maven Central, with the deployment the build file at the top puts together
+    id 'com.gradleup.nmcp'
 }
 
 publishing {

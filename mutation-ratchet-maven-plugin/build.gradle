@@ -4,6 +4,8 @@
 plugins {
     alias(libs.plugins.maven.plugin.development)
     id 'maven-publish'
+    // goes to Maven Central, with the deployment the build file at the top puts together
+    id 'com.gradleup.nmcp'
 }
 
 // A property of gradle.properties at the top of the repository, asked for by name: a module's own
@@ -61,7 +63,9 @@ def unpackedMaven = tasks.register('unpackMavenDistributions', Sync) {
 tasks.named('test', Test) {
     dependsOn unpackedMaven,
             'publishAllPublicationsToFunctionalTestRepository',
-            ':mutation-ratchet-core:publishAllPublicationsToFunctionalTestRepository'
+            ':mutation-ratchet-core:publishAllPublicationsToFunctionalTestRepository',
+            // for the test that reads the POM of every publication of the repository
+            ':mutation-ratchet-gradle-plugin:publishAllPublicationsToFunctionalTestRepository'
     systemProperty 'functionalTestMavenVersions', gradleProperty('functionalTestMavenVersions')
     systemProperty 'functionalTestMavenDistributions',
             layout.buildDirectory.dir('maven-distributions').get().asFile.path
