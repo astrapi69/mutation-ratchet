@@ -41,11 +41,16 @@ def stop(message):
 
 
 def mutant_line(mutation):
-    """The line of a mutant: class | method | mutator without its package | description."""
+    """The line of a mutant: class | method | mutator without its package | description.
+
+    Without white space at its ends, as load_baseline reads a line: an empty first or last field
+    would otherwise leave the space of the separator there, and the written line would not be the
+    line that is read.
+    """
     def text(tag):
         return " ".join((mutation.findtext(tag) or "").split())
     return " | ".join((text("mutatedClass"), text("mutatedMethod"),
-                       text("mutator").rsplit(".", 1)[-1], text("description")))
+                       text("mutator").rsplit(".", 1)[-1], text("description"))).strip()
 
 
 def load_report(path):

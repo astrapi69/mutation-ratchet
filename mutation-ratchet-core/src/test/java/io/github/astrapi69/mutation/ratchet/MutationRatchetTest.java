@@ -454,6 +454,51 @@ class MutationRatchetTest
 		assertEquals(Outcome.DIFFERENT, check(fixture("all-detected.xml")).outcome());
 	}
 
+	Path reportWithOneMutant(String mutatedClass, String description)
+	{
+		return write(directory.resolve("one.xml"),
+			"<mutations><mutation detected=\"true\"><mutatedClass>" + mutatedClass
+				+ "</mutatedClass><mutatedMethod>limit</mutatedMethod>"
+				+ "<mutator>a.b.NegateConditionalsMutator</mutator><description>" + description
+				+ "</description></mutation></mutations>");
+	}
+
+	// The line of a mutant has no white space at its ends, as the file is read: an empty first or
+	// last field leaves no space of the separator there, and the check right after an update
+	// passes.
+
+	@Test
+	void updateAndCheckOfAMutantWhoseLastFieldIsEmpty()
+	{
+		Path report = reportWithOneMutant("org.example.Twice", "");
+
+		update(report);
+		Done done = check(report);
+
+		assertEquals(List.of("org.example.Twice | limit | NegateConditionalsMutator |"),
+			mutantLines(baseline));
+		assertEquals(Outcome.OK, done.outcome());
+		assertContains(
+			"ratchet: the detected mutants of the report are the lines of mutation-baseline.txt\n",
+			done.stdout());
+	}
+
+	@Test
+	void updateAndCheckOfAMutantWhoseFirstFieldIsEmpty()
+	{
+		Path report = reportWithOneMutant("", "negated conditional");
+
+		update(report);
+		Done done = check(report);
+
+		assertEquals(List.of("| limit | NegateConditionalsMutator | negated conditional"),
+			mutantLines(baseline));
+		assertEquals(Outcome.OK, done.outcome());
+		assertContains(
+			"ratchet: the detected mutants of the report are the lines of mutation-baseline.txt\n",
+			done.stdout());
+	}
+
 	@Test
 	void updateThatCannotWriteTheFileCannotWork()
 	{

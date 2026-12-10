@@ -354,6 +354,17 @@ class ConformanceWithTheScriptTest
 		sameCheck(0, report, target());
 	}
 
+	/** The line has no white space at its ends, so the check right after the update passes. */
+	@Test
+	void aFirstAndALastFieldWithoutText()
+	{
+		Path report = file("report.xml", document(mutation(true, "", "m", "a.M", "d"),
+			mutation(true, "org.example.C", "m", "a.M", "")));
+
+		sameUpdate(0, report, target());
+		sameCheck(0, report, target());
+	}
+
 	@Test
 	void theMutatorWithoutItsPackage()
 	{
