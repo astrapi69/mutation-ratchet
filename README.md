@@ -6,8 +6,9 @@ mutant, so every change to it shows in the diff of a pull request.
 
 ## From the book
 
-This tool grew out of the book *Mutation Testing in der Praxis: Testqualität messen mit Java und PIT* by Asterios
-Raptis, published in English as *Mutation Testing in Practice: Measuring Test Quality with Java and PIT*.
+This tool grew out of the book [*Mutation Testing in der Praxis: Testqualität messen mit Java und
+PIT*](https://mybook.to/mutation-testing-i-p-e) by Asterios Raptis, published in English as [*Mutation Testing in
+Practice: Measuring Test Quality with Java and PIT*](https://mybook.to/mutation-testing-i-p).
 
 Chapter 8 of the book ("CI Integration" in the English edition, "CI-Integration" in the German one) sets the thresholds
 of PIT's Maven plugin, which compare a run with a fixed number, against a ratchet, which compares it with a list: the
