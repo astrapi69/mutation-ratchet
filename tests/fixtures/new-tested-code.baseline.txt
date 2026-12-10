@@ -1,0 +1,19 @@
+# Hand-checked expectation of the tests: the detected mutants of new-tested-code.xml
+io.github.astrapi69.mutantenjagd.AgeCheck | isAdult | BooleanTrueReturnValsMutator | replaced boolean return with true for io/github/astrapi69/mutantenjagd/AgeCheck::isAdult
+io.github.astrapi69.mutantenjagd.AgeCheck | isAdult | ConditionalsBoundaryMutator | changed conditional boundary
+io.github.astrapi69.mutantenjagd.AgeCheck | isAdult | NegateConditionalsMutator | negated conditional
+io.github.astrapi69.mutantenjagd.DiscountCalculator | discountFor | ConditionalsBoundaryMutator | changed conditional boundary
+io.github.astrapi69.mutantenjagd.DiscountCalculator | discountFor | NegateConditionalsMutator | negated conditional
+io.github.astrapi69.mutantenjagd.DiscountCalculator | discountFor | NullReturnValsMutator | replaced return value with null for io/github/astrapi69/mutantenjagd/DiscountCalculator::discountFor
+io.github.astrapi69.mutantenjagd.DiscountCalculator | discountFor | NullReturnValsMutator | replaced return value with null for io/github/astrapi69/mutantenjagd/DiscountCalculator::discountFor
+io.github.astrapi69.mutantenjagd.OrderService | checkout | NullReturnValsMutator | replaced return value with null for io/github/astrapi69/mutantenjagd/OrderService::checkout
+io.github.astrapi69.mutantenjagd.OrderService | checkout | VoidMethodCallMutator | removed call to io/github/astrapi69/mutantenjagd/AuditLog::record
+io.github.astrapi69.mutantenjagd.PriceCalculator | total | MathMutator | Replaced integer multiplication with division
+io.github.astrapi69.mutantenjagd.PriceCalculator | total | PrimitiveReturnsMutator | replaced int return with 0 for io/github/astrapi69/mutantenjagd/PriceCalculator::total
+io.github.astrapi69.mutantenjagd.PriceCalculator | totalWithShipping | MathMutator | Replaced integer addition with subtraction
+io.github.astrapi69.mutantenjagd.PriceCalculator | totalWithShipping | MathMutator | Replaced integer multiplication with division
+io.github.astrapi69.mutantenjagd.PriceCalculator | totalWithShipping | PrimitiveReturnsMutator | replaced int return with 0 for io/github/astrapi69/mutantenjagd/PriceCalculator::totalWithShipping
+io.github.astrapi69.mutantenjagd.ShippingCalculator | shippingCost | ConditionalsBoundaryMutator | changed conditional boundary
+io.github.astrapi69.mutantenjagd.ShippingCalculator | shippingCost | MathMutator | Replaced integer addition with subtraction
+io.github.astrapi69.mutantenjagd.ShippingCalculator | shippingCost | NegateConditionalsMutator | negated conditional
+io.github.astrapi69.mutantenjagd.ShippingCalculator | shippingCost | PrimitiveReturnsMutator | replaced int return with 0 for io/github/astrapi69/mutantenjagd/ShippingCalculator::shippingCost
