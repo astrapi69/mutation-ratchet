@@ -41,7 +41,7 @@ import io.github.astrapi69.mutation.ratchet.Outcome;
 public class UpdateMojo extends MutationRatchetMojo
 {
 
-	/** Made by Maven when the goal runs. */
+	/** Made by Maven when the goal runs */
 	public UpdateMojo()
 	{
 	}

@@ -42,27 +42,27 @@ import org.gradle.api.tasks.TaskContainer;
  * it.
  * <p>
  * Where the report and the baseline file are is set in the build script, as {@code mutationRatchet
- * { report = ...; baseline = ... }}; see {@link MutationRatchetExtension}.
+ * { report = ...; baseline = ... }}; see {@link MutationRatchetExtension}
  */
 public class MutationRatchetPlugin implements Plugin<Project>
 {
 
-	/** The name of the extension in the build script. */
+	/** The name of the extension in the build script */
 	public static final String EXTENSION = "mutationRatchet";
 
-	/** The name of the task that checks. */
+	/** The name of the task that checks */
 	public static final String CHECK_TASK = "mutationRatchetCheck";
 
-	/** The name of the task that rewrites the baseline file. */
+	/** The name of the task that rewrites the baseline file */
 	public static final String UPDATE_TASK = "mutationRatchetUpdate";
 
-	/** The name of the task that runs PIT, as the plugin info.solidsoft.pitest names it. */
+	/** The name of the task that runs PIT, as the plugin info.solidsoft.pitest names it */
 	static final String PITEST_TASK = "pitest";
 
-	/** The group the tasks are listed under. */
+	/** The group the tasks are listed under */
 	static final String GROUP = "verification";
 
-	/** Made by Gradle where a build applies the plugin. */
+	/** Made by Gradle where a build applies the plugin */
 	public MutationRatchetPlugin()
 	{
 	}

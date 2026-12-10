@@ -66,7 +66,7 @@ import org.w3c.dom.NodeList;
  * directory, and Maven is set to take everything from there and nothing from the network: a build
  * that passes here needed nothing but the plugin and the core. The reports and the baseline files
  * are those of the script's tests. PIT itself never runs here: its report lies where PIT would have
- * written it.
+ * written it
  */
 class MutationRatchetMavenPluginFunctionalTest
 {
@@ -100,7 +100,7 @@ class MutationRatchetMavenPluginFunctionalTest
 	 * What Maven keeps between the builds of one run of these tests: its settings, its local
 	 * repository and a home directory. All three are empty when the run starts, so the plugin comes
 	 * from the repository of this build and not from an older copy, and nothing of the person who
-	 * runs the tests is read.
+	 * runs the tests is read
 	 */
 	@TempDir
 	static Path ofMaven;
@@ -117,7 +117,7 @@ class MutationRatchetMavenPluginFunctionalTest
 
 	/**
 	 * Every repository a build names, Maven's own included, is the one of this build, with releases
-	 * and snapshots: the plugin is a snapshot until it is released.
+	 * and snapshots: the plugin is a snapshot until it is released
 	 */
 	@BeforeAll
 	static void mavenTakesEverythingFromTheRepositoryOfThisBuild() throws IOException
@@ -447,7 +447,7 @@ class MutationRatchetMavenPluginFunctionalTest
 
 	/**
 	 * The descriptions of the descriptor are what Maven shows of a goal and its parameters to
-	 * whoever asks for them: plain text, so no tag of Javadoc and no markup stands in them.
+	 * whoever asks for them: plain text, so no tag of Javadoc and no markup stands in them
 	 */
 	@Test
 	void theDescriptorDescribesTheGoalsAndTheirParametersInPlainText() throws Exception
@@ -484,7 +484,7 @@ class MutationRatchetMavenPluginFunctionalTest
 	record Build(int exitCode, String output) {
 	}
 
-	/** Starts Maven in the project, in batch mode, and waits for its end. */
+	/** Starts Maven in the project, in batch mode, and waits for its end */
 	private Build maven(String mavenVersion, String... arguments)
 	{
 		Path home = Path.of(System.getProperty("functionalTestMavenDistributions"),
@@ -528,7 +528,7 @@ class MutationRatchetMavenPluginFunctionalTest
 		}
 	}
 
-	/** A POM of a project that builds nothing itself, so that Maven needs no other plugin. */
+	/** A POM of a project that builds nothing itself, so that Maven needs no other plugin */
 	private static String pom(String rest)
 	{
 		return """
@@ -543,7 +543,7 @@ class MutationRatchetMavenPluginFunctionalTest
 			""".formatted(rest);
 	}
 
-	/** The part of a POM that names the plugin, with what stands inside its element. */
+	/** The part of a POM that names the plugin, with what stands inside its element */
 	private static String plugin(String inside)
 	{
 		return """
@@ -561,7 +561,7 @@ class MutationRatchetMavenPluginFunctionalTest
 
 	/**
 	 * A file of the plugin in the repository of this build. A snapshot has the time of its
-	 * publication in its name, so the last of the names is the newest.
+	 * publication in its name, so the last of the names is the newest
 	 */
 	private static Path published(String extension) throws IOException
 	{
@@ -598,7 +598,7 @@ class MutationRatchetMavenPluginFunctionalTest
 		return XPathFactory.newInstance().newXPath().evaluate(path, document);
 	}
 
-	/** For every node of the path, what the expression gives there. */
+	/** For every node of the path, what the expression gives there */
 	private static List<String> texts(Document document, String path, String expression)
 		throws Exception
 	{
@@ -612,13 +612,13 @@ class MutationRatchetMavenPluginFunctionalTest
 		return texts;
 	}
 
-	/** A fixture of the script's tests; the tests run in the module's directory. */
+	/** A fixture of the script's tests; the tests run in the module's directory */
 	private static Path fixture(String name)
 	{
 		return Path.of("..", "tests", "fixtures", name);
 	}
 
-	/** Puts a fixture of the script's tests into the project, over what is there. */
+	/** Puts a fixture of the script's tests into the project, over what is there */
 	private Path place(String fixture, String at)
 	{
 		try
@@ -671,7 +671,7 @@ class MutationRatchetMavenPluginFunctionalTest
 		}
 	}
 
-	/** The lines of a baseline file that name a mutant. */
+	/** The lines of a baseline file that name a mutant */
 	private static List<String> mutantLines(Path path)
 	{
 		return read(path).lines().filter(line -> !line.isEmpty() && !line.startsWith("#"))

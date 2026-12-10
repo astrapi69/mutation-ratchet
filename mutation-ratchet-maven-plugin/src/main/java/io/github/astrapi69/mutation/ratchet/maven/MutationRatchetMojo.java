@@ -49,7 +49,7 @@ import io.github.astrapi69.mutation.ratchet.Outcome;
  * that cannot be read or written is a {@link MojoExecutionException}: the goal could not work.
  * <p>
  * A goal reads both files when it runs, in the project it runs for: in a build of several modules,
- * the places are those of each module that names the plugin.
+ * the places are those of each module that names the plugin
  */
 public abstract class MutationRatchetMojo extends AbstractMojo
 {
@@ -57,11 +57,11 @@ public abstract class MutationRatchetMojo extends AbstractMojo
 	/**
 	 * The call that rewrites the baseline file, as a person types it in the directory of the POM
 	 * that names the plugin. A failed check names it, and it stands in the comment at the head of a
-	 * written file.
+	 * written file
 	 */
 	static final String REWRITE_CALL = "mvn mutation-ratchet:update";
 
-	/** Said after the message of the core when there is no report where the goal looks for it. */
+	/** Said after the message of the core when there is no report where the goal looks for it */
 	static final String WHAT_PIT_HAS_TO_WRITE = "PIT writes mutations.xml only when its output "
 		+ "formats hold XML, and to a fixed place only when its reports are not time-stamped. "
 		+ "With the plugin org.pitest:pitest-maven: "
@@ -82,12 +82,12 @@ public abstract class MutationRatchetMojo extends AbstractMojo
 	@Parameter(property = "mutationRatchet.baseline", defaultValue = "${project.basedir}/mutation-baseline.txt", required = true)
 	private File baseline;
 
-	/** For the two goals of the plugin, which Maven makes. */
+	/** For the two goals of the plugin, which Maven makes */
 	protected MutationRatchetMojo()
 	{
 	}
 
-	/** Calls the core on the report and the baseline file and ends as its outcome says. */
+	/** Calls the core on the report and the baseline file and ends as its outcome says */
 	@Override
 	public void execute() throws MojoExecutionException, MojoFailureException
 	{
@@ -116,6 +116,6 @@ public abstract class MutationRatchetMojo extends AbstractMojo
 		}
 	}
 
-	/** The one call of the core that the goal is for. */
+	/** The one call of the core that the goal is for */
 	abstract Outcome call(MutationRatchet ratchet, Path report, Path baseline);
 }

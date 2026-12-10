@@ -33,13 +33,13 @@ import io.github.astrapi69.mutation.ratchet.Outcome;
 
 /**
  * Rewrites the baseline file from PIT's report. That is the deliberate act of accepting the
- * detected mutants of a run as the new state; the rewritten file is committed.
+ * detected mutants of a run as the new state; the rewritten file is committed
  */
 @UntrackedTask(because = "The file is rewritten on every call, whatever a person did to it since")
 public abstract class MutationRatchetUpdate extends MutationRatchetTask
 {
 
-	/** Made by Gradle when the task is registered. */
+	/** Made by Gradle when the task is registered */
 	public MutationRatchetUpdate()
 	{
 	}

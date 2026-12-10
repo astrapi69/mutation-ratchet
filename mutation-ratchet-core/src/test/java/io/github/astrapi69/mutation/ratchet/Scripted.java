@@ -36,19 +36,19 @@ import java.util.stream.Collectors;
 /**
  * Shared by the tests of the core: the fixtures of the script's tests, which are the contract the
  * script and the core share, and a run of the core the way the script is run, with the call the
- * script names for a rewrite.
+ * script names for a rewrite
  */
 final class Scripted
 {
 
-	/** The call the script names in its messages and in the header of the file it writes. */
+	/** The call the script names in its messages and in the header of the file it writes */
 	static final String REWRITE = "mutation-ratchet.py update <mutations.xml> ";
 
 	private Scripted()
 	{
 	}
 
-	/** What a run left behind: its outcome and what it printed, as one text per stream. */
+	/** What a run left behind: its outcome and what it printed, as one text per stream */
 	record Done(Outcome outcome, String stdout, String stderr) {
 		int exitCode()
 		{
@@ -56,7 +56,7 @@ final class Scripted
 		}
 	}
 
-	/** A fixture of the script's tests; the tests run in the module's directory. */
+	/** A fixture of the script's tests; the tests run in the module's directory */
 	static Path fixture(String name)
 	{
 		return Path.of("..", "tests", "fixtures", name);
@@ -104,7 +104,7 @@ final class Scripted
 		}
 	}
 
-	/** The lines of a baseline file that name a mutant. */
+	/** The lines of a baseline file that name a mutant */
 	static List<String> mutantLines(Path path)
 	{
 		return read(path).lines().filter(line -> !line.isEmpty() && !line.startsWith("#"))
