@@ -1,0 +1,106 @@
+name: Mutation ratchet
+description: Fails when the mutants PIT detected are not those of the last accepted run, kept as a file in the repository.
+author: Asterios Raptis
+branding:
+  icon: lock
+  color: gray-dark
+
+inputs:
+  report:
+    description: >-
+      PIT's XML report, mutations.xml (Maven: target/pit-reports/mutations.xml, Gradle:
+      build/reports/pitest/mutations.xml). PIT writes it with the output format XML.
+    required: true
+  baseline:
+    description: The file with the detected mutants of the last accepted run.
+    required: false
+    default: mutation-baseline.txt
+  mode:
+    description: >-
+      check fails when the detected mutants of the report are not the lines of the file;
+      update rewrites the file from the report.
+    required: false
+    default: check
+  artifact-name:
+    description: >-
+      The artifact for the file: when check finds a difference, the file as this run would
+      write it, and in the mode update the written file, so that nobody has to run PIT locally
+      to accept a new state or to make the first file. Empty for no upload.
+    required: false
+    default: mutation-baseline
+
+outputs:
+  exit-code:
+    description: >-
+      0 when check found no difference or update wrote the file, 1 when check found a
+      difference, 2 when the ratchet could not do its work (no report, no file, a wrong mode).
+    value: ${{ steps.ratchet.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    # The inputs reach the script as environment variables, never as ${{ }} inside the command.
+    # The step records the exit code and succeeds, so that the steps below run without relying
+    # on status functions; the last step fails the action with that code.
+    - name: Ratchet
+      id: ratchet
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        REPORT: ${{ inputs.report }}
+        BASELINE: ${{ inputs.baseline }}
+      run: |
+        set +e
+        python3 -I "${GITHUB_ACTION_PATH}/mutation-ratchet.py" "${MODE}" "${REPORT}" "${BASELINE}"
+        code=$?
+        echo "exit-code=${code}" >> "${GITHUB_OUTPUT}"
+
+    - name: The baseline file this run would write
+      id: rewritten
+      if: steps.ratchet.outputs.exit-code == '1' && inputs.mode == 'check' && inputs.artifact-name != ''
+      shell: bash
+      env:
+        REPORT: ${{ inputs.report }}
+        BASELINE: ${{ inputs.baseline }}
+      run: |
+        set -euo pipefail
+        directory="${RUNNER_TEMP}/mutation-ratchet"
+        mkdir -p "${directory}"
+        target="${directory}/$(basename "${BASELINE}")"
+        python3 -I "${GITHUB_ACTION_PATH}/mutation-ratchet.py" update "${REPORT}" "${target}"
+        cat "${target}"
+        echo "path=${target}" >> "${GITHUB_OUTPUT}"
+
+    # The file to upload: the rewritten one after a failed check, the written one after update.
+    - name: The file to upload
+      id: artifact
+      if: inputs.artifact-name != ''
+      shell: bash
+      env:
+        CODE: ${{ steps.ratchet.outputs.exit-code }}
+        MODE: ${{ inputs.mode }}
+        REWRITTEN: ${{ steps.rewritten.outputs.path }}
+        BASELINE: ${{ inputs.baseline }}
+      run: |
+        if [ -n "${REWRITTEN}" ]; then
+          echo "path=${REWRITTEN}" >> "${GITHUB_OUTPUT}"
+        elif [ "${MODE}" = update ] && [ "${CODE}" = 0 ]; then
+          echo "path=${BASELINE}" >> "${GITHUB_OUTPUT}"
+        fi
+
+    - name: Upload the baseline file
+      if: steps.artifact.outputs.path != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ steps.artifact.outputs.path }}
+        if-no-files-found: error
+
+    - name: Result
+      if: steps.ratchet.outputs.exit-code != '0'
+      shell: bash
+      env:
+        CODE: ${{ steps.ratchet.outputs.exit-code }}
+      run: |
+        echo "::error title=Mutation ratchet::the ratchet exited with ${CODE}; its step above says why"
+        exit "${CODE}"

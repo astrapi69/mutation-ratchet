@@ -1,0 +1,121 @@
+name: CI
+
+# The tests of the ratchet script: each test calls the script the way a workflow step does
+# and reads its exit code and its output.
+
+on:
+  push:
+    branches:
+      - develop
+      - main
+  pull_request: {}
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Python version
+        run: python3 --version
+
+      - name: Tests of the ratchet script
+        run: python3 -m unittest discover -s tests -v
+
+  # The action as a workflow uses it, against the fixtures of the script's tests.
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: check passes when the detected mutants are the lines of the file
+        id: clean
+        uses: ./
+        with:
+          report: tests/fixtures/all-detected.xml
+          baseline: tests/fixtures/all-detected.baseline.txt
+
+      - name: check fails when a test class is deleted, and uploads the file this run would write
+        id: deleted
+        continue-on-error: true
+        uses: ./
+        with:
+          report: tests/fixtures/test-class-deleted.xml
+          baseline: tests/fixtures/all-detected.baseline.txt
+          artifact-name: baseline-after-deletion
+
+      - name: check fails with 2 without a report, and uploads nothing
+        id: no-report
+        continue-on-error: true
+        uses: ./
+        with:
+          report: tests/fixtures/no-such-report.xml
+          baseline: tests/fixtures/all-detected.baseline.txt
+          artifact-name: never-uploaded
+
+      - name: update writes the file from the report and uploads it
+        id: updated
+        uses: ./
+        with:
+          mode: update
+          report: tests/fixtures/new-tested-code.xml
+          baseline: ${{ runner.temp }}/updated-baseline.txt
+          artifact-name: updated-baseline
+
+      - name: The four calls had the expected results
+        env:
+          CLEAN: ${{ steps.clean.outputs.exit-code }}
+          DELETED_OUTCOME: ${{ steps.deleted.outcome }}
+          DELETED: ${{ steps.deleted.outputs.exit-code }}
+          NO_REPORT_OUTCOME: ${{ steps.no-report.outcome }}
+          NO_REPORT: ${{ steps.no-report.outputs.exit-code }}
+          UPDATED: ${{ steps.updated.outputs.exit-code }}
+          UPDATED_FILE: ${{ runner.temp }}/updated-baseline.txt
+        run: |
+          set -euo pipefail
+          test "${CLEAN}" = 0
+          test "${DELETED_OUTCOME}" = failure
+          test "${DELETED}" = 1
+          test "${NO_REPORT_OUTCOME}" = failure
+          test "${NO_REPORT}" = 2
+          test "${UPDATED}" = 0
+          diff <(grep -v '^#' tests/fixtures/new-tested-code.baseline.txt) <(grep -v '^#' "${UPDATED_FILE}")
+          echo "all four calls as expected"
+
+  # The artifact of the failed check holds the 13 mutants the run still detects, the one of
+  # update the 18 of the report with new tested code.
+  action-artifact:
+    needs: action
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the file the failed check uploaded
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: baseline-after-deletion
+          path: downloaded
+
+      - name: It holds the 13 detected mutants of the run
+        run: |
+          set -euo pipefail
+          ls -l downloaded
+          test "$(grep -v '^#' downloaded/all-detected.baseline.txt | grep -c .)" = 13
+          echo "13 detected mutants, as in the report"
+
+      - name: Download the file update wrote
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: updated-baseline
+          path: updated
+
+      - name: It holds the 18 detected mutants of the report
+        run: |
+          set -euo pipefail
+          ls -l updated
+          test "$(grep -v '^#' updated/updated-baseline.txt | grep -c .)" = 18
+          echo "18 detected mutants, as in the report"
