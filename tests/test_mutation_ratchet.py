@@ -263,6 +263,36 @@ class MutationRatchetTest(unittest.TestCase):
         self.assertEqual(0, self.check(fixture("new-tested-code.xml")).returncode)
         self.assertEqual(1, self.check(fixture("all-detected.xml")).returncode)
 
+    def report_with_one_mutant(self, mutated_class, description):
+        return self.write("one.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<mutations partial=\"true\">\n"
+                          "<mutation detected=\"true\" status=\"KILLED\"><mutatedClass>%s</mutatedClass>"
+                          "<mutatedMethod>limit</mutatedMethod><mutator>a.b.NegateConditionalsMutator</mutator>"
+                          "<description>%s</description></mutation>\n</mutations>\n" % (mutated_class, description))
+
+    # Pinned as it is today: the line of a mutant whose first or last field is empty starts or ends
+    # with the space of the separator, the file is read without it, and so the check right after an
+    # update finds a difference.
+
+    def test_update_and_check_of_a_mutant_whose_last_field_is_empty(self):
+        report = self.report_with_one_mutant("org.example.Twice", "")
+
+        self.update(report)
+        done = self.check(report)
+
+        self.assertEqual(["org.example.Twice | limit | NegateConditionalsMutator | "], mutant_lines(self.baseline))
+        self.assertEqual(1, done.returncode)
+        self.assertIn("ratchet: 0 no longer detected, 1 gone from the report, 1 new and detected\n", done.stdout)
+
+    def test_update_and_check_of_a_mutant_whose_first_field_is_empty(self):
+        report = self.report_with_one_mutant("", "negated conditional")
+
+        self.update(report)
+        done = self.check(report)
+
+        self.assertEqual([" | limit | NegateConditionalsMutator | negated conditional"], mutant_lines(self.baseline))
+        self.assertEqual(1, done.returncode)
+        self.assertIn("ratchet: 0 no longer detected, 1 gone from the report, 1 new and detected\n", done.stdout)
+
     # the call that rewrites the file, as the messages and the file name it
 
     def test_a_failed_check_names_the_call_that_rewrites_the_file(self):

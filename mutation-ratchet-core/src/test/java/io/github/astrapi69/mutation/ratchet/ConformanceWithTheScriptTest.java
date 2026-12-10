@@ -354,6 +354,17 @@ class ConformanceWithTheScriptTest
 		sameCheck(0, report, target());
 	}
 
+	/** Pinned as it is today: the check right after the update finds a difference. */
+	@Test
+	void aFirstAndALastFieldWithoutText()
+	{
+		Path report = file("report.xml", document(mutation(true, "", "m", "a.M", "d"),
+			mutation(true, "org.example.C", "m", "a.M", "")));
+
+		sameUpdate(0, report, target());
+		sameCheck(1, report, target());
+	}
+
 	@Test
 	void theMutatorWithoutItsPackage()
 	{
