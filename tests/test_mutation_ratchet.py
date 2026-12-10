@@ -188,8 +188,9 @@ class MutationRatchetTest(unittest.TestCase):
 
         done = self.check(fixture("all-detected.xml"))
 
-        self.assertEqual(1, done.returncode)
-        self.assertIn("UnicodeDecodeError", done.stderr)
+        self.assertEqual(2, done.returncode)
+        self.assertIn("cannot read the baseline file " + self.baseline, done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
         self.assertNotIn("ratchet:", done.stdout)
 
     def test_a_wrong_call_exits_with_2_and_prints_the_usage(self):
