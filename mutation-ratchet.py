@@ -71,7 +71,7 @@ def load_baseline(path):
     try:
         with open(path, encoding="utf-8") as handle:
             lines = [line.strip() for line in handle]
-    except OSError as error:
+    except (OSError, UnicodeDecodeError) as error:
         stop("cannot read the baseline file %s: %s\nmake it with: %s" % (path, error, REWRITE % path))
     return Counter(line for line in lines if line and not line.startswith("#"))
 
