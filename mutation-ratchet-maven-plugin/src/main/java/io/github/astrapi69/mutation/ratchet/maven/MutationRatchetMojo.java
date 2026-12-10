@@ -69,15 +69,15 @@ public abstract class MutationRatchetMojo extends AbstractMojo
 		+ "and timestampedReports left at false";
 
 	/**
-	 * PIT's report, the file {@code mutations.xml}. Unless set, the place the plugin
-	 * {@code org.pitest:pitest-maven} writes it to when its own directory is not set.
+	 * PIT's report, the file <code>mutations.xml</code>. Unless set, the place the plugin
+	 * <code>org.pitest:pitest-maven</code> writes it to when its own directory is not set.
 	 */
 	@Parameter(property = "mutationRatchet.report", defaultValue = "${project.build.directory}/pit-reports/mutations.xml", required = true)
 	private File report;
 
 	/**
 	 * The baseline file: the detected mutants of the last accepted run, one in a line, kept in the
-	 * repository. Unless set, {@code mutation-baseline.txt} beside the POM.
+	 * repository. Unless set, <code>mutation-baseline.txt</code> beside the POM.
 	 */
 	@Parameter(property = "mutationRatchet.baseline", defaultValue = "${project.basedir}/mutation-baseline.txt", required = true)
 	private File baseline;
