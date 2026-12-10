@@ -1,6 +1,7 @@
 rootProject.name = 'mutation-ratchet'
 
 // The Java side of the ratchet (#2): the core that reads PIT's report and compares it with the
-// baseline file, and the Gradle plugin that calls it. The Maven plugin joins as a module of its own.
+// baseline file, and the two plugins that call it, one for Gradle and one for Maven.
 include 'mutation-ratchet-core'
 include 'mutation-ratchet-gradle-plugin'
+include 'mutation-ratchet-maven-plugin'

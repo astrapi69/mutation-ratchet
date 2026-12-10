@@ -1,5 +1,16 @@
 // The core has no dependency but the JDK: it reads PIT's mutations.xml, compares it with the
 // baseline file and rewrites the file, as mutation-ratchet.py at the top of the repository does.
+plugins {
+    id 'maven-publish'
+}
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            from components.java
+        }
+    }
+}
 
 // The tests read the fixtures of the script's tests and run the script itself with python3, so
 // both are inputs of the test task: a change of either runs the tests again instead of taking

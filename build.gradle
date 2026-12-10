@@ -87,5 +87,19 @@ subprojects {
         })
     }
 
+    // A module that is published can also be published into a repository in the build directory
+    // at the top. The functional tests of the Maven plugin start Maven on it: Maven takes a plugin,
+    // and what the plugin needs, only from a repository
+    pluginManager.withPlugin('maven-publish') {
+        publishing {
+            repositories {
+                maven {
+                    name = 'functionalTest'
+                    url = rootProject.layout.buildDirectory.dir('functional-test-repository')
+                }
+            }
+        }
+    }
+
     apply from: rootProject.file("gradle/formatting.gradle")
 }
