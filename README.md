@@ -38,7 +38,7 @@ Run PIT with the output format XML, then the action:
   run: mvn -B test-compile org.pitest:pitest-maven:mutationCoverage -DoutputFormats=HTML,XML
 
 - name: Mutation ratchet
-  uses: astrapi69/mutation-ratchet@<full commit SHA>
+  uses: astrapi69/mutation-ratchet@58f4c710998b9c63f0fe69ea4012a238fff01521 # v1.0.0
   with:
     report: target/pit-reports/mutations.xml
     baseline: mutation-baseline.txt
@@ -64,8 +64,9 @@ Python 3.14 in December 2026); other runners are not tested yet.
 
 Pin the action to a full-length commit SHA, or lock it in a workflow dependency lockfile: GitHub's
 [secure use reference](https://docs.github.com/en/actions/reference/security/secure-use) names the lockfile as the
-strongest protection and SHA pinning for repositories that cannot adopt one. There is no release yet. Releases
-will get fixed tags only, the first one `v1.0.0`; no tag is ever moved, so there will be no `v1`.
+strongest protection and SHA pinning for repositories that cannot adopt one. Releases get fixed tags only
+([`v1.0.0`](https://github.com/astrapi69/mutation-ratchet/releases/tag/v1.0.0), ...); no tag is ever moved, so there
+is no `v1`.
 
 ## The baseline file
 
