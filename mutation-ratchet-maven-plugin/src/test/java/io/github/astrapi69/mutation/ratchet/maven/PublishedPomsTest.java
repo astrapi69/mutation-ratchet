@@ -51,7 +51,7 @@ import org.w3c.dom.Document;
  * Central took for its release 1.0.
  * <p>
  * The test stands in this module because this module's tests already have that repository made; it
- * reads the publications of all three modules, and the marker of the Gradle plugin.
+ * reads the publications of all three modules, and the marker of the Gradle plugin
  */
 class PublishedPomsTest
 {
@@ -119,7 +119,7 @@ class PublishedPomsTest
 
 	/**
 	 * A file of a publication. A snapshot has the time of its publication in its name, so the last
-	 * of the names is the newest.
+	 * of the names is the newest
 	 */
 	private static Path newest(Path directory, String extension) throws IOException
 	{

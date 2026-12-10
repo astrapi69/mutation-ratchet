@@ -28,12 +28,12 @@ import org.gradle.api.file.RegularFileProperty;
 
 /**
  * What a build script sets for the ratchet, as {@code mutationRatchet { ... }}: where PIT's report
- * is and where the baseline file is. Both tasks of the plugin take their places from here.
+ * is and where the baseline file is. Both tasks of the plugin take their places from here
  */
 public abstract class MutationRatchetExtension
 {
 
-	/** Made by Gradle when the plugin is applied; a build script only sets its properties. */
+	/** Made by Gradle when the plugin is applied; a build script only sets its properties */
 	public MutationRatchetExtension()
 	{
 	}
@@ -41,7 +41,7 @@ public abstract class MutationRatchetExtension
 	/**
 	 * PIT's report, the file {@code mutations.xml}. Unless set, it is
 	 * {@code build/reports/pitest/mutations.xml}: there the plugin {@code info.solidsoft.pitest}
-	 * lets PIT write it, once its output formats hold XML and its reports are not time-stamped.
+	 * lets PIT write it, once its output formats hold XML and its reports are not time-stamped
 	 *
 	 * @return the place of the report
 	 */
@@ -49,7 +49,7 @@ public abstract class MutationRatchetExtension
 
 	/**
 	 * The baseline file, which belongs into the repository. Unless set, it is
-	 * {@code mutation-baseline.txt} in the directory of the project.
+	 * {@code mutation-baseline.txt} in the directory of the project
 	 *
 	 * @return the place of the baseline file
 	 */
