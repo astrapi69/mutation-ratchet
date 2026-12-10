@@ -1,0 +1,118 @@
+"""A ratchet for mutation testing: the detected mutants of a run against a file in the repository.
+
+Usage: mutation-ratchet.py check <mutations.xml> <baseline file>
+       mutation-ratchet.py update <mutations.xml> <baseline file>
+
+The baseline file holds one line per detected mutant of the last accepted run:
+class | method | mutator | description. The line number is left out, so that code moving up
+or down does not look like a new mutant. A mutant that occurs twice is two lines. Lines that
+start with # and empty lines are ignored.
+
+check fails with 1 when the detected mutants of the report are not exactly the lines of the
+file, and says for every difference what it is: a mutant that is no longer detected, one that
+is gone from the report, or a new detected one the file does not hold yet. It demands
+equality, not only "nothing lost": otherwise new code would never be protected, and a removed
+line in a pull request is what the reviewer sees. check never writes.
+
+update rewrites the file from the report. That is the deliberate act of accepting a new state.
+
+Both fail with 2 when they cannot do their work: a wrong call, a report or a file that cannot
+be read, a report without mutants.
+"""
+import os
+import sys
+import xml.etree.ElementTree as ET
+from collections import Counter
+
+USAGE = "usage: mutation-ratchet.py check|update <mutations.xml> <baseline file>"
+HEADER = (
+    "# The detected mutants of the last accepted PIT run, one per line:\n"
+    "# class | method | mutator | description\n"
+    "# The workflow \"Mutation testing\" fails when the detected mutants of a run are not these lines.\n"
+    "# Do not edit by hand. Rewrite with:\n"
+    "# python3 .github/scripts/mutation-ratchet.py update <mutations.xml> <this file>\n"
+)
+
+
+def stop(message):
+    print(message, file=sys.stderr)
+    sys.exit(2)
+
+
+def mutant_line(mutation):
+    """The line of a mutant: class | method | mutator without its package | description."""
+    def text(tag):
+        return " ".join((mutation.findtext(tag) or "").split())
+    return " | ".join((text("mutatedClass"), text("mutatedMethod"),
+                       text("mutator").rsplit(".", 1)[-1], text("description")))
+
+
+def load_report(path):
+    """Returns two counters of mutant lines: every mutant of the report, and the detected ones."""
+    try:
+        mutations = ET.parse(path).getroot().findall("mutation")
+    except (OSError, ET.ParseError) as error:
+        stop("cannot read the report %s: %s" % (path, error))
+    every, detected = Counter(), Counter()
+    for mutation in mutations:
+        line = mutant_line(mutation)
+        every[line] += 1
+        if mutation.get("detected") == "true":
+            detected[line] += 1
+    if not every:
+        stop("the report %s holds no mutants: nothing to compare" % path)
+    total, found = sum(every.values()), sum(detected.values())
+    print("report: %d of %d mutants detected (%d%%)" % (found, total, round(100 * found / total)))
+    return every, detected
+
+
+def load_baseline(path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            lines = [line.strip() for line in handle]
+    except OSError as error:
+        stop("cannot read the baseline file %s: %s\nmake it with: python3 .github/scripts/mutation-ratchet.py "
+             "update <mutations.xml> %s" % (path, error, path))
+    return Counter(line for line in lines if line and not line.startswith("#"))
+
+
+def check(report, path):
+    every, detected = load_report(report)
+    baseline = load_baseline(path)
+    name = os.path.basename(path)
+    print("%s: %d detected mutants" % (name, sum(baseline.values())))
+    lost, gone, new = [], [], []
+    for line in sorted(set(baseline) | set(detected)):
+        missing = baseline[line] - detected[line]
+        still_in_the_report = min(max(missing, 0), every[line] - detected[line])
+        lost += [line] * still_in_the_report
+        gone += [line] * (max(missing, 0) - still_in_the_report)
+        new += [line] * max(-missing, 0)
+    for label, lines in (("no longer detected", lost), ("gone from the report", gone),
+                         ("new and detected, not in the file", new)):
+        for line in lines:
+            print("%s: %s" % (label, line))
+    if not (lost or gone or new):
+        print("ratchet: the detected mutants of the report are the lines of %s" % name)
+        return 0
+    print("ratchet: %d no longer detected, %d gone from the report, %d new and detected" % (len(lost), len(gone), len(new)))
+    print("ratchet: if this is the intended state, rewrite the file and commit it: "
+          "python3 .github/scripts/mutation-ratchet.py update <mutations.xml> %s" % path)
+    return 1
+
+
+def update(report, path):
+    _, detected = load_report(report)
+    lines = sorted(detected.elements())
+    try:
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(HEADER + "".join(line + "\n" for line in lines))
+    except OSError as error:
+        stop("cannot write the baseline file %s: %s" % (path, error))
+    print("%s: written with %d detected mutants" % (os.path.basename(path), len(lines)))
+    return 0
+
+
+if len(sys.argv) != 4 or sys.argv[1] not in ("check", "update"):
+    stop(USAGE)
+sys.exit({"check": check, "update": update}[sys.argv[1]](sys.argv[2], sys.argv[3]))

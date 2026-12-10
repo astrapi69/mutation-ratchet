@@ -1,0 +1,28 @@
+name: CI
+
+# The tests of the ratchet script: each test calls the script the way a workflow step does
+# and reads its exit code and its output.
+
+on:
+  push:
+    branches:
+      - develop
+      - main
+  pull_request: {}
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Python version
+        run: python3 --version
+
+      - name: Tests of the ratchet script
+        run: python3 -m unittest discover -s tests -v
