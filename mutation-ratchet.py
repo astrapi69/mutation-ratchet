@@ -70,7 +70,7 @@ def load_baseline(path):
     try:
         with open(path, encoding="utf-8") as handle:
             lines = [line.strip() for line in handle]
-    except OSError as error:
+    except (OSError, UnicodeDecodeError) as error:
         stop("cannot read the baseline file %s: %s\nmake it with: python3 .github/scripts/mutation-ratchet.py "
              "update <mutations.xml> %s" % (path, error, path))
     return Counter(line for line in lines if line and not line.startswith("#"))
