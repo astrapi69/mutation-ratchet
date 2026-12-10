@@ -337,6 +337,27 @@ class MutationRatchetPluginFunctionalTest
 		assertContains("no longer detected: " + MATH_LINE, second.getOutput());
 	}
 
+	@ParameterizedTest(name = "Gradle {0}")
+	@MethodSource("gradleVersions")
+	void withAStoredConfigurationUpdateWritesTheFileFromTheReportOfThatCall(String gradleVersion)
+	{
+		place("all-detected.xml", REPORT);
+		Path baseline = project.toPath().resolve(BASELINE);
+
+		BuildResult first = runner(gradleVersion, "mutationRatchetUpdate", "--configuration-cache")
+			.build();
+		place("new-tested-code.xml", REPORT);
+		BuildResult second = runner(gradleVersion, "mutationRatchetUpdate", "--configuration-cache")
+			.build();
+
+		assertContains("mutation-baseline.txt: written with 15 detected mutants",
+			first.getOutput());
+		assertContains("Reusing configuration cache.", second.getOutput());
+		assertContains("mutation-baseline.txt: written with 18 detected mutants",
+			second.getOutput());
+		assertEquals(mutantLines(fixture("new-tested-code.baseline.txt")), mutantLines(baseline));
+	}
+
 	// how a person finds the tasks
 
 	@ParameterizedTest(name = "Gradle {0}")
