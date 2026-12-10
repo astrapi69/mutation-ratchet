@@ -118,8 +118,9 @@ plugins bound to one phase in the order of the POM (since Maven 3.0.3,
 [MNG-2258](https://issues.apache.org/jira/browse/MNG-2258)), so the ratchet stands below PIT's plugin there. In a build
 of several modules, the report and the baseline file are those of each module that names the plugin.
 
-The plugin does not run PIT. Its tests run it with Maven 3.9.16 and 3.10.2 on Java 25, on reports PIT wrote before;
-the classes are compiled for Java 11, as PIT 1.30.2 itself is.
+The plugin does not run PIT and sets nothing up for it: the POM configures PIT as the project needs it. The tests of
+the ratchet plugin run it with Maven 3.9.16 and 3.10.3 on Java 25, on reports PIT wrote before; the classes are
+compiled for Java 11, as PIT 1.30.2 itself is.
 
 ## Usage as a Gradle plugin
 
@@ -144,6 +145,9 @@ pitest {
 ./gradlew pitest mutationRatchetCheck
 ```
 
+The `pitest` block shows only what the ratchet needs of PIT. What PIT needs of the project, such as `targetClasses`
+or `junit5PluginVersion`, is described in the README of the gradle-pitest-plugin.
+
 | Task | What it does |
 | --- | --- |
 | `mutationRatchetCheck` | compares the report with the baseline file and fails the build on a difference; never writes |
@@ -160,8 +164,9 @@ mutationRatchet {
 ```
 
 The plugin does not run PIT and does not need the plugin that does: neither task depends on a run of PIT, so a check
-can read the report of a run that is over. When a task named `pitest` is in the same call, both tasks run after it,
-whatever the order on the command line. Both run on every call and work with the configuration cache.
+can read the report of a run that is over. When a task named `pitest` of the same project is in the same call, both
+tasks run after it, whatever the order on the command line. Both run on every call and work with the configuration
+cache.
 
 Its tests run it with Gradle 8.14.4 and 9.8.2 on Java 25, on reports PIT wrote before and with a stand-in for the task
 `pitest`; the classes are compiled for Java 11.
@@ -182,9 +187,11 @@ System.exit(outcome.exitCode()); // 0, 1 or 2, as the script
 
 `check` and `update` do what the script does. The library's tests run the script beside it on the same report and the
 same file and compare the exit code, the lines printed and the bytes written, so a file written by one is read by the
-other. Three things are the library's own: the reason it gives after a path it cannot read or write, the reports it
-reads in an encoding the JDK's XML parser knows and the script's does not, and that it refuses a report with a document
-type declaration, which a report of PIT does not have.
+other. These tests run on Linux. Three things are the library's own there: the reason it gives after a path it cannot
+read or write, the reports it reads in an encoding the JDK's XML parser knows and the script's does not, and that it
+refuses a report with a document type declaration, which a report of PIT does not have. On Windows there is a fourth:
+the library ends every line of the file it writes with a line feed, as on every platform, and the script with a
+carriage return and a line feed ([#25](https://github.com/astrapi69/mutation-ratchet/issues/25)).
 
 ## The baseline file
 
@@ -241,8 +248,8 @@ the version's entry in [CHANGELOG.md](CHANGELOG.md), then one from `develop` int
 The library and the two plugins are published from that tag by the workflow Publish. It is started by hand, one target
 per run, and each run waits for the maintainer's approval: `release-maven-central` uploads the library and the Maven
 plugin as one deployment to the Central Portal, where the maintainer releases it; `release-gradle-plugin-portal` then
-publishes the Gradle plugin to the Gradle Plugin Portal. After a change to that workflow, its target `snapshot` runs
-on `develop` before a tag depends on it.
+publishes the Gradle plugin to the Gradle Plugin Portal. A change to that workflow is to be run once with the target
+`snapshot` on `develop` before a tag depends on it; nothing enforces that.
 
 ## License
 
