@@ -1,0 +1,2 @@
+// The core has no dependency but the JDK: it reads PIT's mutations.xml, compares it with the
+// baseline file and rewrites the file, as mutation-ratchet.py at the top of the repository does.

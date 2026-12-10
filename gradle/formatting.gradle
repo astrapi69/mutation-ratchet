@@ -1,0 +1,19 @@
+// The formatting of one module, as in the other repositories of the family: Spotless with the
+// Eclipse formatter, the import order and the MIT header. The configuration files are under gradle/,
+// not in a module's resources, which would ship them in its jar.
+spotless {
+
+    format "misc", {
+        target "*.gradle", "*.md", ".gitignore"
+
+        trimTrailingWhitespace()
+        leadingTabsToSpaces()
+        endWithNewline()
+    }
+    java {
+        importOrderFile(rootProject.file("gradle/spotless/importorder.properties"))
+        removeUnusedImports()
+        eclipse("4.21").configFile(rootProject.file("gradle/spotless/alpharo-formatter.xml"))
+        licenseHeaderFile(rootProject.file("gradle/license-header.txt"))
+    }
+}

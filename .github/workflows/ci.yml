@@ -1,7 +1,7 @@
 name: CI
 
 # The tests of the ratchet script: each test calls the script the way a workflow step does
-# and reads its exit code and its output.
+# and reads its exit code and its output. Beside them, the Gradle build of the Java side.
 
 on:
   push:
@@ -26,6 +26,26 @@ jobs:
 
       - name: Tests of the ratchet script
         run: python3 -m unittest discover -s tests -v
+
+  # The Java side (#2): the Gradle build of the core and the plugins, with its tests and its
+  # formatting check. setup-gradle also validates the checksum of the wrapper jar.
+  gradle:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up the JDK the build runs on
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Build, test and check the formatting
+        run: ./gradlew build
 
   # The action as a workflow uses it, against the fixtures of the script's tests.
   action:
