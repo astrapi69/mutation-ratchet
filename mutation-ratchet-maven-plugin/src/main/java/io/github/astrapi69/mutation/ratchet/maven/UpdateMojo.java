@@ -35,7 +35,7 @@ import io.github.astrapi69.mutation.ratchet.Outcome;
  * Rewrites the baseline file from PIT's report. That is the deliberate act of accepting the
  * detected mutants of a run as the new state; the rewritten file is committed.
  * <p>
- * The goal is bound to no phase: a person calls it, as {@code mvn mutation-ratchet:update}.
+ * The goal is bound to no phase: a person calls it, as <code>mvn mutation-ratchet:update</code>.
  */
 @Mojo(name = "update", threadSafe = true)
 public class UpdateMojo extends MutationRatchetMojo

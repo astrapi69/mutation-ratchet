@@ -431,12 +431,7 @@ class MutationRatchetMavenPluginFunctionalTest
 	@Test
 	void theDescriptorInThePublishedJarNamesThePrefixTheTwoGoalsAndTheCore() throws Exception
 	{
-		Document descriptor;
-		try (JarFile jar = new JarFile(published(".jar").toFile());
-			InputStream in = jar.getInputStream(jar.getEntry("META-INF/maven/plugin.xml")))
-		{
-			descriptor = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(in);
-		}
+		Document descriptor = descriptor();
 
 		assertEquals("mutation-ratchet", text(descriptor, "/plugin/goalPrefix"));
 		assertEquals(List.of("check", "update"),
@@ -448,6 +443,41 @@ class MutationRatchetMavenPluginFunctionalTest
 		assertEquals("true", text(descriptor, "/plugin/mojos/mojo[goal='update']/threadSafe"));
 		assertEquals(List.of(GROUP + ":mutation-ratchet-core"), texts(descriptor,
 			"/plugin/dependencies/dependency", "concat(groupId, ':', artifactId)"));
+	}
+
+	/**
+	 * The descriptions of the descriptor are what Maven shows of a goal and its parameters to
+	 * whoever asks for them: plain text, so no tag of Javadoc and no markup stands in them.
+	 */
+	@Test
+	void theDescriptorDescribesTheGoalsAndTheirParametersInPlainText() throws Exception
+	{
+		Document descriptor = descriptor();
+
+		for (String goal : List.of("check", "update"))
+		{
+			String parameter = "/plugin/mojos/mojo[goal='" + goal + "']/parameters/parameter";
+			assertEquals(
+				"PIT's report, the file mutations.xml. Unless set, the place the plugin "
+					+ "org.pitest:pitest-maven writes it to when its own directory is not set.",
+				inOneLine(text(descriptor, parameter + "[name='report']/description")));
+			assertEquals(
+				"The baseline file: the detected mutants of the last accepted run, one in a "
+					+ "line, kept in the repository. Unless set, mutation-baseline.txt beside "
+					+ "the POM.",
+				inOneLine(text(descriptor, parameter + "[name='baseline']/description")));
+		}
+		assertContains("a person calls it, as mvn mutation-ratchet:update.",
+			inOneLine(text(descriptor, "/plugin/mojos/mojo[goal='update']/description")));
+
+		// of the plugin, of its two goals and of the two parameters of each
+		List<String> descriptions = texts(descriptor, "//description", "string(.)");
+		assertEquals(7, descriptions.size());
+		for (String description : descriptions)
+		{
+			assertFalse(description.contains("{@"), () -> "a tag of Javadoc in: " + description);
+			assertFalse(description.contains("<"), () -> "markup in: " + description);
+		}
 	}
 
 	/** What one build of Maven ended with and wrote, its errors included */
@@ -545,6 +575,22 @@ class MutationRatchetMavenPluginFunctionalTest
 			return directory
 				.resolve(name.substring(0, name.length() - ".pom".length()) + extension);
 		}
+	}
+
+	/** The descriptor of the plugin, from the jar the build of this repository publishes */
+	private static Document descriptor() throws Exception
+	{
+		try (JarFile jar = new JarFile(published(".jar").toFile());
+			InputStream in = jar.getInputStream(jar.getEntry("META-INF/maven/plugin.xml")))
+		{
+			return DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(in);
+		}
+	}
+
+	/** A text of the descriptor without its line breaks */
+	private static String inOneLine(String text)
+	{
+		return text.replaceAll("\\s+", " ").trim();
 	}
 
 	private static String text(Document document, String path) throws Exception
