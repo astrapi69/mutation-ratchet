@@ -1,0 +1,51 @@
+// When an upload may leave: applied at the top of the repository, for every task of the build that
+// sends something out. The rules are those of own-display-gradle-plugin and the libraries of the
+// family, each from a release that went wrong there (astrapi69/test-object#19,
+// astrapi69/crypt-data#105).
+//
+// Everything is read now, not when a task runs: a task that asks its project at that time ends with
+// Gradle 10.
+def uploadVersion = providers.gradleProperty('projectVersion').get()
+def uploadIsRelease = !uploadVersion.endsWith('SNAPSHOT')
+def uploadInCi = System.getenv('GITHUB_ACTIONS') == 'true'
+def uploadRef = System.getenv('GITHUB_REF') ?: ''
+def signingKey = System.getenv('GPG_PRIVATE_KEY')
+def signingPassphrase = System.getenv('GPG_PASSPHRASE')
+// Half a key is a misconfiguration, not "no key": it signs nothing, and the upload would be green
+def halfKey = (signingKey && !signingPassphrase) ? 'GPG_PASSPHRASE is empty'
+    : (!signingKey && signingPassphrase) ? 'GPG_PRIVATE_KEY is empty' : null
+
+// The tasks that send something out. Of the plugin for Maven Central those whose name starts with
+// nmcpPublish, at the top of the repository and in every module the plugin is applied to, all but
+// the one that writes into the local Maven repository; of the plugin for the Gradle Plugin Portal
+// publishPlugins. Not the tasks publish...ToCentral... of the first: they only depend on the ones
+// that send, and what a task does first runs after everything it depends on, so a rule there would
+// come after the upload.
+def sendsOut = { Task task ->
+    task.name == 'publishPlugins' ||
+        (task.name.startsWith('nmcpPublish') && !task.name.endsWith('ToMavenLocal'))
+}
+
+allprojects {
+    tasks.matching(sendsOut).configureEach { upload ->
+        upload.doFirst {
+            if (!uploadInCi) {
+                throw new GradleException("Uploads run only in the publishing workflow, never from " +
+                    "a local tree: GITHUB_ACTIONS is not set, so ${uploadVersion} is not uploaded.")
+            }
+            if (halfKey) {
+                throw new GradleException("GPG_PRIVATE_KEY and GPG_PASSPHRASE must be set together: " +
+                    "${halfKey}, so ${uploadVersion} would go up unsigned. Set the missing secret, " +
+                    "or neither.")
+            }
+            if (uploadIsRelease && !(signingKey && signingPassphrase)) {
+                throw new GradleException("Refusing to publish ${uploadVersion} unsigned. Set " +
+                    "GPG_PRIVATE_KEY and GPG_PASSPHRASE.")
+            }
+            if (uploadIsRelease && !uploadRef.startsWith('refs/tags/v')) {
+                throw new GradleException("A release uploads only from its tag. This run builds " +
+                    "${uploadRef ?: 'no ref'}, so ${uploadVersion} is not uploaded.")
+            }
+        }
+    }
+}

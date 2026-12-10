@@ -1,6 +1,34 @@
 plugins {
     alias(libs.plugins.spotless.plugin.gradle)
+    alias(libs.plugins.nmcp.aggregation)
+    alias(libs.plugins.nmcp.gradle.plugin) apply false
 }
+
+// for what the plugin that uploads to Maven Central needs itself
+repositories {
+    mavenCentral()
+}
+
+// What goes to Maven Central, as one deployment: the core and the Maven plugin. The Gradle plugin
+// goes to the Gradle Plugin Portal, from its own module.
+dependencies {
+    nmcpAggregation project(':mutation-ratchet-core')
+    nmcpAggregation project(':mutation-ratchet-maven-plugin')
+}
+
+nmcpAggregation {
+    centralPortal {
+        // a user token of the Central Portal, from the secrets of the publishing workflow
+        username = System.getenv('CENTRAL_PORTAL_TOKEN_USERNAME') ?: ''
+        password = System.getenv('CENTRAL_PORTAL_TOKEN_PASSWORD') ?: ''
+        // uploaded and validated by the task, released by hand in the Central Portal
+        publishingType = 'USER_MANAGED'
+        publicationName = "${rootProject.name}:${projectVersion}"
+    }
+}
+
+// when a task of this build may send something out, here and in every module
+apply from: 'gradle/uploads.gradle'
 
 // The files at the top of the repository; each module formats its own Java sources and build file
 spotless {
@@ -87,18 +115,10 @@ subprojects {
         })
     }
 
-    // A module that is published can also be published into a repository in the build directory
-    // at the top. The functional tests of the Maven plugin start Maven on it: Maven takes a plugin,
-    // and what the plugin needs, only from a repository
+    // What every module that is published shares: the metadata of its POMs, the signature and the
+    // repository in the build directory that the functional tests of the Maven plugin read
     pluginManager.withPlugin('maven-publish') {
-        publishing {
-            repositories {
-                maven {
-                    name = 'functionalTest'
-                    url = rootProject.layout.buildDirectory.dir('functional-test-repository')
-                }
-            }
-        }
+        apply from: rootProject.file('gradle/publishing.gradle')
     }
 
     apply from: rootProject.file("gradle/formatting.gradle")

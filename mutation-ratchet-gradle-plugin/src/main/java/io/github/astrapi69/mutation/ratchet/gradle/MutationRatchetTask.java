@@ -35,6 +35,7 @@ import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.TaskAction;
+import org.gradle.work.DisableCachingByDefault;
 
 import io.github.astrapi69.mutation.ratchet.MutationRatchet;
 import io.github.astrapi69.mutation.ratchet.Outcome;
@@ -48,6 +49,7 @@ import io.github.astrapi69.mutation.ratchet.Outcome;
  * quiet build shows them too. The task reads both files when it runs and keeps nothing between
  * builds, so it runs on every call.
  */
+@DisableCachingByDefault(because = "Abstract super-class, not to be instantiated directly")
 public abstract class MutationRatchetTask extends DefaultTask
 {
 

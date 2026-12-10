@@ -1,6 +1,8 @@
-// The Gradle plugin: two tasks that call the core on PIT's report and the baseline file.
+// The Gradle plugin: two tasks that call the core on PIT's report and the baseline file. It is
+// published to the Gradle Plugin Portal, where a build finds a plugin by its id.
 plugins {
     id 'java-gradle-plugin'
+    alias(libs.plugins.plugin.publish)
 }
 
 // A property of gradle.properties at the top of the repository, asked for by name: a module's own
@@ -20,6 +22,7 @@ gradlePlugin {
             id = 'io.github.astrapi69.mutation-ratchet'
             implementationClass = 'io.github.astrapi69.mutation.ratchet.gradle.MutationRatchetPlugin'
             displayName = 'mutation-ratchet'
+            tags = ['mutation-testing', 'pitest', 'testing', 'quality']
             description = "A ratchet for mutation testing with PIT: mutationRatchetCheck fails the build when " +
                     "the detected mutants of PIT's report are not the lines of the baseline file in the " +
                     "repository, mutationRatchetUpdate rewrites that file"
