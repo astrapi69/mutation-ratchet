@@ -372,8 +372,35 @@ class MutationRatchetPluginFunctionalTest
 
 	private GradleRunner runner(String gradleVersion, String... arguments)
 	{
+		coverage(gradleVersion, Arrays.asList(arguments).contains("--configuration-cache"));
 		return GradleRunner.create().withProjectDir(project).withGradleVersion(gradleVersion)
 			.withPluginClasspath().withArguments(arguments).forwardOutput();
+	}
+
+	/**
+	 * The plugin runs in the daemon of TestKit, not in this JVM: the build of this repository hands
+	 * over the agent of JaCoCo, so that the coverage of the tests includes it. Gradle 8 refuses an
+	 * agent in a TestKit build with the configuration cache ("support for using a Java agent with
+	 * TestKit builds is not yet implemented with the configuration cache", Gradle 8.14.4), so such
+	 * a build runs without it there
+	 */
+	private void coverage(String gradleVersion, boolean configurationCache)
+	{
+		String agent = System.getProperty("functionalTestJacocoAgent");
+		boolean refused = configurationCache && gradleVersion.startsWith("8.");
+		if (agent == null || agent.isEmpty() || refused)
+		{
+			try
+			{
+				Files.deleteIfExists(project.toPath().resolve("gradle.properties"));
+			}
+			catch (IOException e)
+			{
+				throw new UncheckedIOException(e);
+			}
+			return;
+		}
+		write("gradle.properties", "org.gradle.jvmargs=" + agent.replace("\\", "\\\\") + "\n");
 	}
 
 	/** A fixture of the script's tests; the tests run in the module's directory */
