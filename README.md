@@ -239,9 +239,12 @@ detected, and the ratchet says nothing about them. That stays the job of a thres
 ## Releasing
 
 Work goes into `develop`; `main` takes releases only. A release is two pull requests: one into `develop` that writes
-the version's entry in [CHANGELOG.md](CHANGELOG.md), then one from `develop` into `main`. The workflow CI runs by
-`workflow_dispatch` on the merge commit on `main`; the master step follows when it is green: that commit gets the tag
-`vX.Y.Z` and a GitHub release with the CHANGELOG entry as its notes. Tags are never moved or deleted.
+the version's entry in [CHANGELOG.md](CHANGELOG.md), then one from `develop` into `main`. The workflow Release gate runs by
+`workflow_dispatch` on the merge commit on `main`: a release version whose tag is free, the tests of the script on
+Linux and on Windows, the build with every test and the Javadoc without a cache, the coverage of the tests, the class
+files compiled for Java 11, and no snapshot anywhere and no pre-release on the runtime classpath. The master step
+follows when it is green: that commit gets the tag `vX.Y.Z` and a GitHub release with the CHANGELOG entry as its
+notes. Tags are never moved or deleted.
 
 The library and the two plugins are published from that tag by the workflow Publish. It is started by hand, one target
 per run, and each run waits for the maintainer's approval. `validate-gradle-plugin` comes first: the Gradle Plugin
