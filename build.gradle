@@ -110,6 +110,17 @@ subprojects {
         options.encoding = "UTF-8"
     }
 
+    tasks.withType(Javadoc).configureEach {
+        // a warning of javadoc fails the build instead of going into the published jar unread
+        options.addBooleanOption("Werror", true)
+        // The standard doclet writes its text in the locale of the javadoc JVM, so a build in German
+        // wrote another javadoc jar than CI (<html lang="de"> and German labels, run 48747206922 of the
+        // workflow Reproducible build); -locale alone sets only the lang attribute (RL-115, as
+        // astrapi69/file-worker#153 and astrapi69/silly-collection#99)
+        options.locale = "en"
+        options.jFlags("-Duser.language=en", "-Duser.country=US")
+    }
+
     // What is published runs in the build of whoever uses it, on that build's JDK, so the main
     // classes are compiled for the release in projectReleaseTarget; the tests run only here, on the
     // build's own JDK (JUnit 6 needs Java 17)

@@ -1,0 +1,202 @@
+name: Reproducible build
+
+# Builds a tag or commit twice and compares what it would publish (#2): the second build in another
+# language, another time zone, another umask and another directory. A release tag is also compared
+# with what Maven Central serves for its version and, with plugin_portal, the Gradle plugin and its
+# marker with what the Gradle Plugin Portal serves. Compared are the POM, the Gradle module file and
+# the jars of every publication, by SHA-256; not the checksum files and not the signatures, since a
+# signature differs in every run. A file that differs, or that one side lacks, fails the job; the
+# summary names it, and for a jar the entries that differ. After reproducible-build.yml of
+# mystic-crypt-ui.
+#
+# After a release, on its tag:
+#   gh workflow run reproducible-build.yml --ref develop -f ref=v1.1.0
+#   gh workflow run reproducible-build.yml --ref develop -f ref=v1.1.0 -f plugin_portal=false
+# the second while a new plugin waits for the Plugin Portal's approval. A pull request that changes
+# this file or the build builds its own head twice.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'The tag or commit to build twice; empty: the head of the ref the run is started on'
+        required: false
+        default: ''
+        type: string
+      plugin_portal:
+        description: With a release tag, compare the Gradle plugin with the Gradle Plugin Portal too
+        required: false
+        default: true
+        type: boolean
+  pull_request:
+    branches: [ develop ]
+    paths:
+      - '.github/workflows/reproducible-build.yml'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle.properties'
+      - 'gradle/**'
+      - '*/build.gradle'
+
+permissions:
+  contents: read
+
+jobs:
+  double-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # every tag and commit, since the one to build can be another than the head
+          fetch-depth: 0
+
+      - name: Set up the JDK the build runs on
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      # without a cache: each build resolves its dependencies itself, and neither takes an output of
+      # the other
+      - name: Set up Gradle
+        # v5.0.2, not v6: from v6 the action bundles a proprietary caching component (the maintainer's decision F2, 2026-11-20).
+        # v5.0.2 lies in the range of GHSA-chpw-2mqm-95cc (fixed in 6.4.1), which affects only the two-workflow
+        # download-and-submit setup; this workflow submits no dependency graph. Do not add download-and-submit.
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        with:
+          cache-disabled: true
+
+      - name: Install the locales of the two builds
+        run: |
+          sudo locale-gen de_DE.UTF-8 en_US.UTF-8
+          locale -a
+
+      - name: Build twice and compare
+        env:
+          REF_INPUT: ${{ inputs.ref }}
+          # a pull request has no inputs
+          PLUGIN_PORTAL: ${{ github.event_name == 'workflow_dispatch' && inputs.plugin_portal }}
+        run: |
+          set -euo pipefail
+          ref="${REF_INPUT:-HEAD}"
+          if ! commit="$(git rev-parse --verify --quiet "${ref}^{commit}")"; then
+            echo "::error::no tag or commit ${ref}"; exit 1
+          fi
+          version="$(git show "${commit}:gradle.properties" | sed -n 's/^projectVersion=//p')"
+          # a release tag names the version its commit declares, and only then is anything published
+          release=false
+          if [ "${ref}" = "v${version}" ] \
+            && git rev-parse --verify --quiet "refs/tags/${ref}" > /dev/null; then
+            release=true
+          fi
+          # any other commit builds as 0.0.0, as the rehearsal in ci.yml does: a SNAPSHOT version gets a
+          # time stamp in the name of every file it publishes, so no file of one build would find its
+          # counterpart in the other
+          built="${version}"
+          [ "${release}" = "true" ] || built=0.0.0
+          echo "ref ${ref}, commit ${commit}, version ${version}, built as ${built}, release tag ${release}"
+          echo "plugin portal ${PLUGIN_PORTAL}"
+
+          out="${RUNNER_TEMP}/compare"
+          # one build in a tree of its own: what goes to Maven Central, unpacked from the deployment a
+          # release uploads, and the Gradle plugin with its marker, published into a repository in the
+          # build directory
+          build() {
+            local name="$1" dir="$2" lang="$3" tz="$4" mask="$5"
+            git worktree add --quiet --detach "${dir}" "${commit}"
+            (cd "${dir}" && umask "${mask}" && env LANG="${lang}" LC_ALL="${lang}" TZ="${tz}" \
+              ./gradlew --no-daemon --no-build-cache --quiet "-PprojectVersion=${built}" nmcpZipAggregation \
+              :mutation-ratchet-gradle-plugin:publishAllPublicationsToFunctionalTestRepository)
+            mkdir -p "${out}/${name}/central" "${out}/${name}/portal"
+            unzip -q "${dir}/build/nmcp/zip/aggregation.zip" -d "${out}/${name}/central"
+            cp -R "${dir}/build/functional-test-repository/." "${out}/${name}/portal/"
+            echo "build ${name}: ${dir}, ${lang}, ${tz}, umask ${mask}"
+          }
+          build a "${RUNNER_TEMP}/a/mutation-ratchet" en_US.UTF-8 UTC 0022
+          build b "${RUNNER_TEMP}/b/another/and/deeper/directory/ratchet" de_DE.UTF-8 Pacific/Kiritimati 0002
+
+          # the published files, relative to the root of a repository
+          files() { (cd "$1" && find . -type f | sed 's|^\./||' | grep -E '\.(pom|module|jar)$' | sort); }
+          sha() { sha256sum "$1" | cut -d' ' -f1; }
+
+          failed=0
+          compared=0
+          report="${out}/report.txt"
+          : > "${report}"
+          note() { echo "$1" | tee -a "${report}"; }
+          # what differs between two copies of a file: for a jar the entries, for a text the first
+          # lines. diff ends with 1 when it finds a difference, which is what is shown here
+          explain() {
+            local left="$1" right="$2" scratch first
+            scratch="$(mktemp -d)"
+            if [[ "${left}" == *.jar ]]; then
+              unzip -q "${left}" -d "${scratch}/left" && unzip -q "${right}" -d "${scratch}/right"
+              { diff -rq "${scratch}/left" "${scratch}/right" || true; } | sed "s|${scratch}/||g" \
+                | awk 'NR <= 5' | while IFS= read -r line; do note "    ${line}"; done
+              first="$({ diff -rq "${scratch}/left" "${scratch}/right" || true; } \
+                | awk '/^Files .* differ$/ && !found {print $2; found = 1}')"
+              if [ -n "${first}" ]; then
+                first="${first#"${scratch}/left/"}"
+                { diff "${scratch}/left/${first}" "${scratch}/right/${first}" || true; } | awk 'NR <= 6' \
+                  | cut -c1-160 | while IFS= read -r line; do note "    ${line}"; done
+              fi
+            else
+              { diff "${left}" "${right}" || true; } | awk 'NR <= 6' | cut -c1-160 \
+                | while IFS= read -r line; do note "    ${line}"; done
+            fi
+            rm -rf "${scratch}"
+          }
+
+          # the two builds
+          for part in central portal; do
+            while IFS= read -r file; do
+              compared=$((compared + 1))
+              if [ ! -f "${out}/a/${part}/${file}" ] || [ ! -f "${out}/b/${part}/${file}" ]; then
+                note "only one build has ${file}"; failed=1
+              elif [ "$(sha "${out}/a/${part}/${file}")" != "$(sha "${out}/b/${part}/${file}")" ]; then
+                note "the two builds differ: ${file}"; failed=1
+                explain "${out}/a/${part}/${file}" "${out}/b/${part}/${file}"
+              fi
+            done < <(sort -u <(files "${out}/a/${part}") <(files "${out}/b/${part}"))
+          done
+          note "the two builds: ${compared} files compared"
+
+          # what the repositories serve
+          compare_with() {
+            local part="$1" base="$2" name="$3" served=0
+            while IFS= read -r file; do
+              local remote="${out}/remote/${part}/${file}"
+              mkdir -p "$(dirname "${remote}")"
+              if ! curl -fsSL --retry 3 -A "mutation-ratchet reproducible-build" -o "${remote}" "${base}/${file}"; then
+                note "${name} does not serve ${file}"; failed=1
+              elif [ "$(sha "${out}/a/${part}/${file}")" != "$(sha "${remote}")" ]; then
+                note "${name} differs: ${file}"; failed=1
+                explain "${out}/a/${part}/${file}" "${remote}"
+              else
+                served=$((served + 1))
+              fi
+            done < <(files "${out}/a/${part}")
+            note "${name}: ${served} files equal"
+            test "${served}" -gt 0 || failed=1
+          }
+          if [ "${release}" = "true" ]; then
+            compare_with central https://repo1.maven.org/maven2 "Maven Central"
+            if [ "${PLUGIN_PORTAL}" = "true" ]; then
+              compare_with portal https://plugins.gradle.org/m2 "the Gradle Plugin Portal"
+            else
+              note "the Gradle Plugin Portal: not compared"
+            fi
+          else
+            note "not a release tag: Maven Central and the Gradle Plugin Portal not compared"
+          fi
+
+          {
+            echo "Two builds of \`${ref}\` (\`${commit}\`):"
+            echo '```'
+            cat "${report}"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+          test "${compared}" -gt 0 || { echo "::error::no file compared"; exit 1; }
+          exit "${failed}"
