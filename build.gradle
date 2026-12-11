@@ -60,7 +60,31 @@ subprojects {
         toolVersion = jacocoVersion
     }
 
+    // The functional tests run the plugins in processes of their own, a Gradle daemon of TestKit
+    // and Maven, where the agent of the test JVM does not reach. They get the same agent from the
+    // system property functionalTestJacocoAgent, with a file of their own that every process
+    // appends to; the report reads every execution data file of the module
+    def functionalTestCoverage = layout.buildDirectory.file('jacoco/functionalTest.exec')
+    tasks.named('test', Test) { Test testTask ->
+        outputs.file(functionalTestCoverage)
+                .withPropertyName('functionalTestCoverage')
+                .optional()
+        doFirst {
+            functionalTestCoverage.get().asFile.delete()
+        }
+        // computed when the test JVM starts, as the plugin computes the agent of that JVM
+        jvmArgumentProviders.add(new CommandLineArgumentProvider() {
+            @Override
+            Iterable<String> asArguments() {
+                String coverage = functionalTestCoverage.get().asFile.absolutePath
+                String agent = testTask.jacoco.asJvmArg.replaceFirst(/destfile=[^,]*/, "destfile=${coverage}")
+                return ["-DfunctionalTestJacocoAgent=${agent}".toString()]
+            }
+        })
+    }
+
     tasks.named('jacocoTestReport', JacocoReport) {
+        executionData.from(fileTree(layout.buildDirectory.dir('jacoco')) { include '*.exec' })
         reports {
             xml.required = true
         }
