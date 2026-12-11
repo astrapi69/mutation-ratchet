@@ -136,7 +136,7 @@ jobs:
               { diff -rq "${scratch}/left" "${scratch}/right" || true; } | sed "s|${scratch}/||g" \
                 | awk 'NR <= 5' | while IFS= read -r line; do note "    ${line}"; done
               first="$({ diff -rq "${scratch}/left" "${scratch}/right" || true; } \
-                | awk '/^Files .* differ$/ {print $2; exit}')"
+                | awk '/^Files .* differ$/ && !found {print $2; found = 1}')"
               if [ -n "${first}" ]; then
                 first="${first#"${scratch}/left/"}"
                 { diff "${scratch}/left/${first}" "${scratch}/right/${first}" || true; } | awk 'NR <= 6' \
