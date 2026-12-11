@@ -1,0 +1,85 @@
+// What every published module shares, as own-display-gradle-plugin and the libraries of the family
+// have it: the metadata Maven Central asks of every POM, the signature, and the repository in the
+// build directory that the functional tests of the Maven plugin start Maven on.
+//
+// A marker of a Gradle plugin keeps the name and the description java-gradle-plugin gives it from
+// its gradlePlugin entry; every other publication carries those of its module.
+
+// A property of gradle.properties at the top of the repository, asked for by name: a module's own
+// lookup of it through its parent ends with Gradle 10
+def gradleProperty = { String name -> providers.gradleProperty(name).get() }
+def holder = gradleProperty('projectHolderUsername')
+def repositoryUrl = "${gradleProperty('projectScmProviderUrl')}${holder}/${rootProject.name}"
+def scmUrl = "scm:git:git@${gradleProperty('projectScmProviderDomain')}:${holder}/${rootProject.name}.git"
+def moduleName = project.name
+def moduleDescription = project.description
+
+publishing {
+    publications.withType(MavenPublication).configureEach { publication ->
+        pom {
+            if (!publication.name.endsWith('PluginMarkerMaven')) {
+                name = moduleName
+                description = moduleDescription
+            }
+            url = repositoryUrl
+            inceptionYear = gradleProperty('projectInceptionYear')
+            organization {
+                name = gradleProperty('projectOrganizationName')
+                url = gradleProperty('projectOrganizationUrl')
+            }
+            issueManagement {
+                system = 'GitHub'
+                url = "${repositoryUrl}/issues"
+            }
+            licenses {
+                license {
+                    name = gradleProperty('projectLicenseName')
+                    url = gradleProperty('projectLicenseUrl')
+                    distribution = 'repo'
+                }
+            }
+            developers {
+                developer {
+                    id = holder
+                    name = gradleProperty('projectLeaderName')
+                }
+            }
+            scm {
+                connection = scmUrl
+                developerConnection = scmUrl
+                url = repositoryUrl
+            }
+        }
+    }
+    // Maven takes a plugin, and what the plugin needs, only from a repository: the functional tests
+    // of the Maven plugin start Maven on this one
+    repositories {
+        maven {
+            name = 'functionalTest'
+            url = rootProject.layout.buildDirectory.dir('functional-test-repository')
+        }
+    }
+}
+
+// Signing follows the key, not the version: with the key of the publishing workflow a snapshot is
+// signed too, so a snapshot run rehearses the signature; without it nothing is signed, as in every
+// build that only tests. Without it the signing plugin is not even applied: where it is, the plugin
+// that publishes to the Gradle Plugin Portal signs what it publishes itself, and its tasks fail
+// when there is no key. There is no signing with a key of the machine: nothing is uploaded from one
+// (see gradle/uploads.gradle).
+def signingKey = System.getenv('GPG_PRIVATE_KEY')
+def signingPassphrase = System.getenv('GPG_PASSPHRASE')
+def signingKeyId = System.getenv('GPG_KEY_ID')
+
+if (signingKey && signingPassphrase) {
+    apply plugin: 'signing'
+
+    signing {
+        if (signingKeyId) {
+            useInMemoryPgpKeys(signingKeyId, signingKey, signingPassphrase)
+        } else {
+            useInMemoryPgpKeys(signingKey, signingPassphrase)
+        }
+        sign publishing.publications
+    }
+}

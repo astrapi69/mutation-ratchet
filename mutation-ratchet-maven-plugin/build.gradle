@@ -1,0 +1,79 @@
+// The Maven plugin: two goals that call the core on PIT's report and the baseline file. Gradle
+// builds it, as it builds the rest: the plugin of the GradleX project writes the descriptor Maven
+// reads, META-INF/maven/plugin.xml, from the annotations and the Javadoc of the two goals.
+plugins {
+    alias(libs.plugins.maven.plugin.development)
+    id 'maven-publish'
+    // goes to Maven Central, with the deployment the build file at the top puts together
+    id 'com.gradleup.nmcp'
+}
+
+// A property of gradle.properties at the top of the repository, asked for by name: a module's own
+// lookup of it through its parent ends with Gradle 10
+def gradleProperty = { String name -> providers.gradleProperty(name).get() }
+
+dependencies {
+    implementation project(':mutation-ratchet-core')
+    // Maven brings its own API to a plugin it runs, and the annotations are read only when the
+    // descriptor is written: neither is a dependency of the published plugin. In a POM both would
+    // have the scope provided
+    compileOnly libs.maven.plugin.api
+    compileOnly libs.maven.plugin.annotations
+}
+
+mavenPlugin {
+    // what a person types before the colon: mvn mutation-ratchet:check
+    goalPrefix = 'mutation-ratchet'
+    description = "A ratchet for mutation testing with PIT: the goal check fails the build when the " +
+            "detected mutants of PIT's report are not the lines of the baseline file in the " +
+            "repository, the goal update rewrites that file"
+}
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            from components.java
+            pom {
+                packaging = 'maven-plugin'
+            }
+        }
+    }
+}
+
+// The Maven distributions the functional tests start, as Maven Central holds them. Each version
+// has a configuration of its own: of two versions of one module in one configuration, Gradle keeps
+// only the newer
+def mavenVersions = gradleProperty('functionalTestMavenVersions').split(',')
+def mavenDistributions = mavenVersions.collect { String mavenVersion ->
+    def distribution = configurations.detachedConfiguration(
+            dependencies.create("org.apache.maven:apache-maven:${mavenVersion}:bin@zip"))
+    distribution.transitive = false
+    distribution
+}
+
+def unpackedMaven = tasks.register('unpackMavenDistributions', Sync) {
+    description = 'Unpacks the Maven distributions the functional tests start.'
+    from({ mavenDistributions.collectMany { it.files }.collect { zipTree(it) } })
+    into layout.buildDirectory.dir('maven-distributions')
+}
+
+// The functional tests run the plugin in Maven builds of their own, on the Maven versions named in
+// gradle.properties: Maven is started on the repository this build publishes the plugin and the
+// core into, with the reports and files of the script's tests
+tasks.named('test', Test) {
+    dependsOn unpackedMaven,
+            'publishAllPublicationsToFunctionalTestRepository',
+            ':mutation-ratchet-core:publishAllPublicationsToFunctionalTestRepository',
+            // for the test that reads the POM of every publication of the repository
+            ':mutation-ratchet-gradle-plugin:publishAllPublicationsToFunctionalTestRepository'
+    systemProperty 'functionalTestMavenVersions', gradleProperty('functionalTestMavenVersions')
+    systemProperty 'functionalTestMavenDistributions',
+            layout.buildDirectory.dir('maven-distributions').get().asFile.path
+    systemProperty 'functionalTestRepository',
+            rootProject.layout.buildDirectory.dir('functional-test-repository').get().asFile.path
+    systemProperty 'pluginGroup', project.group
+    systemProperty 'pluginVersion', project.version
+    // What lies in that repository is no input Gradle could compare: each publication of a snapshot
+    // writes files with new names. So the tests run on every call
+    doNotTrackState('The tests start Maven on the repository this build publishes into')
+}

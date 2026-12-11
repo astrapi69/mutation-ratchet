@@ -1,0 +1,27 @@
+// The core has no dependency but the JDK: it reads PIT's mutations.xml, compares it with the
+// baseline file and rewrites the file, as mutation-ratchet.py at the top of the repository does.
+plugins {
+    id 'maven-publish'
+    // goes to Maven Central, with the deployment the build file at the top puts together
+    id 'com.gradleup.nmcp'
+}
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            from components.java
+        }
+    }
+}
+
+// The tests read the fixtures of the script's tests and run the script itself with python3, so
+// both are inputs of the test task: a change of either runs the tests again instead of taking
+// their result from the build cache
+tasks.named('test', Test) {
+    inputs.dir(rootProject.file('tests/fixtures'))
+            .withPropertyName('fixturesOfTheScript')
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(rootProject.file('mutation-ratchet.py'))
+            .withPropertyName('script')
+            .withPathSensitivity(PathSensitivity.NONE)
+}

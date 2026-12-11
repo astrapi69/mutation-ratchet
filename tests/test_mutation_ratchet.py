@@ -263,6 +263,46 @@ class MutationRatchetTest(unittest.TestCase):
         self.assertEqual(0, self.check(fixture("new-tested-code.xml")).returncode)
         self.assertEqual(1, self.check(fixture("all-detected.xml")).returncode)
 
+    def test_update_ends_every_line_of_the_file_with_a_line_feed_on_every_platform(self):
+        self.update(fixture("all-detected.xml"))
+
+        with open(self.baseline, "rb") as handle:
+            data = handle.read()
+        self.assertEqual(20, data.count(b"\n"))
+        self.assertNotIn(b"\r", data)
+        self.assertTrue(data.endswith(b"\n"))
+
+    def report_with_one_mutant(self, mutated_class, description):
+        return self.write("one.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<mutations partial=\"true\">\n"
+                          "<mutation detected=\"true\" status=\"KILLED\"><mutatedClass>%s</mutatedClass>"
+                          "<mutatedMethod>limit</mutatedMethod><mutator>a.b.NegateConditionalsMutator</mutator>"
+                          "<description>%s</description></mutation>\n</mutations>\n" % (mutated_class, description))
+
+    # The line of a mutant has no white space at its ends, as the file is read: an empty first or
+    # last field leaves no space of the separator there, and the check right after an update passes.
+
+    def test_update_and_check_of_a_mutant_whose_last_field_is_empty(self):
+        report = self.report_with_one_mutant("org.example.Twice", "")
+
+        self.update(report)
+        done = self.check(report)
+
+        self.assertEqual(["org.example.Twice | limit | NegateConditionalsMutator |"], mutant_lines(self.baseline))
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn("ratchet: the detected mutants of the report are the lines of mutation-baseline.txt\n",
+                      done.stdout)
+
+    def test_update_and_check_of_a_mutant_whose_first_field_is_empty(self):
+        report = self.report_with_one_mutant("", "negated conditional")
+
+        self.update(report)
+        done = self.check(report)
+
+        self.assertEqual(["| limit | NegateConditionalsMutator | negated conditional"], mutant_lines(self.baseline))
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn("ratchet: the detected mutants of the report are the lines of mutation-baseline.txt\n",
+                      done.stdout)
+
     # the call that rewrites the file, as the messages and the file name it
 
     def test_a_failed_check_names_the_call_that_rewrites_the_file(self):

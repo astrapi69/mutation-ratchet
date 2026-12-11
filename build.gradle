@@ -1,0 +1,166 @@
+plugins {
+    alias(libs.plugins.spotless.plugin.gradle)
+    alias(libs.plugins.nmcp.aggregation)
+    alias(libs.plugins.nmcp.gradle.plugin) apply false
+    // ./gradlew versionCatalogUpdate writes the newest version of every entry into
+    // gradle/libs.versions.toml, a stable one unless the entry names an unstable one already; as
+    // in the other builds of the family
+    alias(libs.plugins.version.catalog.update)
+}
+
+// for what the plugin that uploads to Maven Central needs itself
+repositories {
+    mavenCentral()
+}
+
+// What goes to Maven Central, as one deployment: the core and the Maven plugin. The Gradle plugin
+// goes to the Gradle Plugin Portal, from its own module.
+dependencies {
+    nmcpAggregation project(':mutation-ratchet-core')
+    nmcpAggregation project(':mutation-ratchet-maven-plugin')
+}
+
+nmcpAggregation {
+    centralPortal {
+        // a user token of the Central Portal, from the secrets of the publishing workflow
+        username = System.getenv('CENTRAL_PORTAL_TOKEN_USERNAME') ?: ''
+        password = System.getenv('CENTRAL_PORTAL_TOKEN_PASSWORD') ?: ''
+        // uploaded and validated by the task, released by hand in the Central Portal
+        publishingType = 'USER_MANAGED'
+        publicationName = "${rootProject.name}:${projectVersion}"
+    }
+}
+
+// when a task of this build may send something out, here and in every module
+apply from: 'gradle/uploads.gradle'
+
+// The files at the top of the repository; each module formats its own Java sources and build file
+spotless {
+    format "misc", {
+        target "*.gradle", "*.md", ".gitignore"
+
+        trimTrailingWhitespace()
+        leadingTabsToSpaces()
+        endWithNewline()
+    }
+}
+
+// Named here because a module's own lookup of the catalog through its parent ends with Gradle 10
+def junitJupiter = libs.junit.jupiter
+def junitPlatformLauncher = libs.junit.platform.launcher
+def jacocoVersion = libs.versions.jacoco.version.get()
+
+subprojects {
+    apply plugin: 'java-library'
+    apply plugin: 'com.diffplug.spotless'
+    // The coverage of the tests, a report without a threshold, which the release gate prints
+    apply plugin: 'jacoco'
+
+    jacoco {
+        toolVersion = jacocoVersion
+    }
+
+    // The functional tests run the plugins in processes of their own, a Gradle daemon of TestKit
+    // and Maven, where the agent of the test JVM does not reach. They get the same agent from the
+    // system property functionalTestJacocoAgent, with a file of their own that every process
+    // appends to; the report reads every execution data file of the module
+    def functionalTestCoverage = layout.buildDirectory.file('jacoco/functionalTest.exec')
+    tasks.named('test', Test) { Test testTask ->
+        outputs.file(functionalTestCoverage)
+                .withPropertyName('functionalTestCoverage')
+                .optional()
+        doFirst {
+            functionalTestCoverage.get().asFile.delete()
+        }
+        // computed when the test JVM starts, as the plugin computes the agent of that JVM
+        jvmArgumentProviders.add(new CommandLineArgumentProvider() {
+            @Override
+            Iterable<String> asArguments() {
+                String coverage = functionalTestCoverage.get().asFile.absolutePath
+                String agent = testTask.jacoco.asJvmArg.replaceFirst(/destfile=[^,]*/, "destfile=${coverage}")
+                return ["-DfunctionalTestJacocoAgent=${agent}".toString()]
+            }
+        })
+    }
+
+    tasks.named('jacocoTestReport', JacocoReport) {
+        executionData.from(fileTree(layout.buildDirectory.dir('jacoco')) { include '*.exec' })
+        reports {
+            xml.required = true
+        }
+    }
+
+    group = "$groupPackage" as Object
+    version = "$projectVersion" as Object
+    description = "$projectDescription"
+
+    repositories {
+        mavenCentral()
+    }
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of("$projectBuildJdk")
+        }
+        withSourcesJar()
+        withJavadocJar()
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = "UTF-8"
+    }
+
+    // What is published runs in the build of whoever uses it, on that build's JDK, so the main
+    // classes are compiled for the release in projectReleaseTarget; the tests run only here, on the
+    // build's own JDK (JUnit 6 needs Java 17)
+    tasks.named('compileJava', JavaCompile) {
+        options.release = Integer.valueOf("$projectReleaseTarget")
+    }
+
+    dependencies {
+        testImplementation junitJupiter
+        testRuntimeOnly junitPlatformLauncher
+    }
+
+    tasks.withType(Test).configureEach { Test testTask ->
+        useJUnitPlatform()
+        testLogging {
+            events "failed"
+            exceptionFormat = "full"
+        }
+        // One line with the numbers of the task, so that the log of a run says how many tests ran
+        // and that none was skipped; Gradle itself names numbers only when a test fails. A
+        // listener, since afterSuite(Closure) ends with Gradle 10
+        addTestListener(new TestListener() {
+            @Override
+            void beforeSuite(TestDescriptor suite) {
+            }
+
+            @Override
+            void beforeTest(TestDescriptor test) {
+            }
+
+            @Override
+            void afterTest(TestDescriptor test, TestResult result) {
+            }
+
+            @Override
+            void afterSuite(TestDescriptor suite, TestResult result) {
+                if (suite.parent == null) {
+                    testTask.logger.lifecycle("${testTask.path}: ${result.testCount} tests, " +
+                            "${result.successfulTestCount} passed, " +
+                            "${result.failedTestCount} failed, " +
+                            "${result.skippedTestCount} skipped")
+                }
+            }
+        })
+    }
+
+    // What every module that is published shares: the metadata of its POMs, the signature and the
+    // repository in the build directory that the functional tests of the Maven plugin read
+    pluginManager.withPlugin('maven-publish') {
+        apply from: rootProject.file('gradle/publishing.gradle')
+    }
+
+    apply from: rootProject.file("gradle/formatting.gradle")
+}

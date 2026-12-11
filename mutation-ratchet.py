@@ -15,6 +15,7 @@ equality, not only "nothing lost": otherwise new code would never be protected, 
 line in a pull request is what the reviewer sees. check never writes.
 
 update rewrites the file from the report. That is the deliberate act of accepting a new state.
+It writes UTF-8 with a line feed after every line, on every platform.
 
 Both fail with 2 when they cannot do their work: a wrong call, a report or a file that cannot
 be read, a report without mutants.
@@ -41,11 +42,16 @@ def stop(message):
 
 
 def mutant_line(mutation):
-    """The line of a mutant: class | method | mutator without its package | description."""
+    """The line of a mutant: class | method | mutator without its package | description.
+
+    Without white space at its ends, as load_baseline reads a line: an empty first or last field
+    would otherwise leave the space of the separator there, and the written line would not be the
+    line that is read.
+    """
     def text(tag):
         return " ".join((mutation.findtext(tag) or "").split())
     return " | ".join((text("mutatedClass"), text("mutatedMethod"),
-                       text("mutator").rsplit(".", 1)[-1], text("description")))
+                       text("mutator").rsplit(".", 1)[-1], text("description"))).strip()
 
 
 def load_report(path):
@@ -104,7 +110,8 @@ def update(report, path):
     _, detected = load_report(report)
     lines = sorted(detected.elements())
     try:
-        with open(path, "w", encoding="utf-8") as handle:
+        # a line feed after every line on every platform, as the Java library writes it (#25)
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(HEADER + "".join(line + "\n" for line in lines))
     except OSError as error:
         stop("cannot write the baseline file %s: %s" % (path, error))
