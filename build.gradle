@@ -2,6 +2,10 @@ plugins {
     alias(libs.plugins.spotless.plugin.gradle)
     alias(libs.plugins.nmcp.aggregation)
     alias(libs.plugins.nmcp.gradle.plugin) apply false
+    // ./gradlew versionCatalogUpdate writes the newest version of every entry into
+    // gradle/libs.versions.toml, a stable one unless the entry names an unstable one already; as
+    // in the other builds of the family
+    alias(libs.plugins.version.catalog.update)
 }
 
 // for what the plugin that uploads to Maven Central needs itself
