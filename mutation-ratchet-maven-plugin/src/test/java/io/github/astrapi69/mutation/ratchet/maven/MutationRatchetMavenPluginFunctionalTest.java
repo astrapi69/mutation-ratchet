@@ -505,7 +505,11 @@ class MutationRatchetMavenPluginFunctionalTest
 			// Maven on the JDK of the tests, without the files of the person who runs them
 			environment.put("JAVA_HOME", System.getProperty("java.home"));
 			environment.put("MAVEN_SKIP_RC", "true");
-			environment.put("MAVEN_OPTS", "-Duser.home=" + ofMaven.resolve("home"));
+			// The plugin runs in Maven's JVM, not in this one: the build of this repository hands
+			// over the agent of JaCoCo, so that the coverage of the tests includes it
+			String agent = System.getProperty("functionalTestJacocoAgent");
+			environment.put("MAVEN_OPTS", "-Duser.home=" + ofMaven.resolve("home")
+				+ (agent == null || agent.isEmpty() ? "" : " " + agent));
 			Process process = builder.start();
 			if (!process.waitFor(5, TimeUnit.MINUTES))
 			{

@@ -85,6 +85,13 @@ class MutationRatchetPluginFunctionalTest
 	{
 		write("settings.gradle", "rootProject.name = 'consumer'\n");
 		write("build.gradle", PLUGIN);
+		// The plugin runs in the daemon of TestKit, not in this JVM: the build of this repository
+		// hands over the agent of JaCoCo, so that the coverage of the tests includes it
+		String agent = System.getProperty("functionalTestJacocoAgent");
+		if (agent != null && !agent.isEmpty())
+		{
+			write("gradle.properties", "org.gradle.jvmargs=" + agent.replace("\\", "\\\\") + "\n");
+		}
 	}
 
 	// check
