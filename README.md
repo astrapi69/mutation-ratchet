@@ -168,7 +168,7 @@ can read the report of a run that is over. When a task named `pitest` of the sam
 tasks run after it, whatever the order on the command line. Both run on every call and work with the configuration
 cache.
 
-Its tests run it with Gradle 8.14.4 and 9.8.2 on Java 25, on reports PIT wrote before and with a stand-in for the task
+Its tests run it with Gradle 8.14.4 and 9.9.4 on Java 25, on reports PIT wrote before and with a stand-in for the task
 `pitest`; the classes are compiled for Java 11.
 
 ## Usage from Java
