@@ -91,7 +91,13 @@ jobs:
             && git rev-parse --verify --quiet "refs/tags/${ref}" > /dev/null; then
             release=true
           fi
-          echo "ref ${ref}, commit ${commit}, version ${version}, release tag ${release}, plugin portal ${PLUGIN_PORTAL}"
+          # any other commit builds as 0.0.0, as the rehearsal in ci.yml does: a SNAPSHOT version gets a
+          # time stamp in the name of every file it publishes, so no file of one build would find its
+          # counterpart in the other
+          built="${version}"
+          [ "${release}" = "true" ] || built=0.0.0
+          echo "ref ${ref}, commit ${commit}, version ${version}, built as ${built}, release tag ${release}"
+          echo "plugin portal ${PLUGIN_PORTAL}"
 
           out="${RUNNER_TEMP}/compare"
           # one build in a tree of its own: what goes to Maven Central, unpacked from the deployment a
@@ -101,7 +107,7 @@ jobs:
             local name="$1" dir="$2" lang="$3" tz="$4" mask="$5"
             git worktree add --quiet --detach "${dir}" "${commit}"
             (cd "${dir}" && umask "${mask}" && env LANG="${lang}" LC_ALL="${lang}" TZ="${tz}" \
-              ./gradlew --no-daemon --no-build-cache --quiet nmcpZipAggregation \
+              ./gradlew --no-daemon --no-build-cache --quiet "-PprojectVersion=${built}" nmcpZipAggregation \
               :mutation-ratchet-gradle-plugin:publishAllPublicationsToFunctionalTestRepository)
             mkdir -p "${out}/${name}/central" "${out}/${name}/portal"
             unzip -q "${dir}/build/nmcp/zip/aggregation.zip" -d "${out}/${name}/central"
