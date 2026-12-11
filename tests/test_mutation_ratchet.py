@@ -263,15 +263,14 @@ class MutationRatchetTest(unittest.TestCase):
         self.assertEqual(0, self.check(fixture("new-tested-code.xml")).returncode)
         self.assertEqual(1, self.check(fixture("all-detected.xml")).returncode)
 
-    def test_update_ends_every_line_of_the_file_with_the_line_end_of_the_platform(self):
+    def test_update_ends_every_line_of_the_file_with_a_line_feed_on_every_platform(self):
         self.update(fixture("all-detected.xml"))
 
         with open(self.baseline, "rb") as handle:
             data = handle.read()
-        line_end = os.linesep.encode("ascii")
         self.assertEqual(20, data.count(b"\n"))
-        self.assertEqual(20, data.count(line_end))
-        self.assertTrue(data.endswith(line_end))
+        self.assertNotIn(b"\r", data)
+        self.assertTrue(data.endswith(b"\n"))
 
     def report_with_one_mutant(self, mutated_class, description):
         return self.write("one.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<mutations partial=\"true\">\n"
