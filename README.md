@@ -145,7 +145,8 @@ pitest {
 ./gradlew pitest mutationRatchetCheck
 ```
 
-The `pitest` block shows only what the ratchet needs of PIT. What PIT needs of the project, such as `targetClasses`
+The `pitest` block shows what the ratchet needs of PIT, the XML report in a directory without a time stamp, and keeps
+PIT's HTML report beside it. What PIT needs of the project, such as `targetClasses`
 or `junit5PluginVersion`, is described in the README of the gradle-pitest-plugin.
 
 | Task | What it does |
@@ -239,16 +240,19 @@ detected, and the ratchet says nothing about them. That stays the job of a thres
 ## Releasing
 
 Work goes into `develop`; `main` takes releases only. A release is two pull requests: one into `develop` that writes
-the version's entry in [CHANGELOG.md](CHANGELOG.md), then one from `develop` into `main`. The workflow Release gate runs by
-`workflow_dispatch` on the merge commit on `main`: a release version whose tag is free, the tests of the script on
-Linux and on Windows, the build with every test and the Javadoc without a cache, the coverage of the tests, the class
-files compiled for Java 11, and no snapshot anywhere and no pre-release on the runtime classpath. The master step
-follows when it is green: that commit gets the tag `vX.Y.Z` and a GitHub release with the CHANGELOG entry as its
-notes. Tags are never moved or deleted.
+the version's entry in [CHANGELOG.md](CHANGELOG.md), then one from `develop` into `main`. The workflow Release gate
+runs by `workflow_dispatch` on the merge commit on `main`: a release version whose tag is free, the tests of the script
+on Linux and on Windows, the build with every test and the Javadoc without a cache, the coverage of the tests, the
+class files compiled for Java 11, no snapshot in a configuration of the build or among the Maven and Gradle versions
+the functional tests download, and no milestone, RC, alpha, beta, preview or early-access version on the runtime
+classpath. The master step follows when it is green: that commit gets the tag `vX.Y.Z` and a GitHub release with the
+CHANGELOG entry as its notes. By the rules of the project, tags are never moved or deleted; no setting of the
+repository prevents it.
 
 The library and the two plugins are published from that tag by the workflow Publish. It is started by hand, one target
-per run, and each run waits for the maintainer's approval. `validate-gradle-plugin` comes first: the Gradle Plugin
-Portal validates the Gradle plugin and nothing is uploaded, so nothing is published while the Portal would refuse it.
+per run, and each run waits for the maintainer's approval. `validate-gradle-plugin` comes first, by convention: the
+Gradle Plugin Portal validates the Gradle plugin and nothing is uploaded, so that nothing is published while the Portal
+would refuse it. No target checks that the validation ran.
 `release-maven-central` then uploads the library and the Maven plugin as one deployment to the Central Portal, where
 the maintainer releases it, and `release-gradle-plugin-portal` publishes the Gradle plugin to the Gradle Plugin
 Portal. A change to that workflow is to be run once with the target `snapshot` on `develop` before a tag depends on it;
