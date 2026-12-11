@@ -246,10 +246,12 @@ the version's entry in [CHANGELOG.md](CHANGELOG.md), then one from `develop` int
 `vX.Y.Z` and a GitHub release with the CHANGELOG entry as its notes. Tags are never moved or deleted.
 
 The library and the two plugins are published from that tag by the workflow Publish. It is started by hand, one target
-per run, and each run waits for the maintainer's approval: `release-maven-central` uploads the library and the Maven
-plugin as one deployment to the Central Portal, where the maintainer releases it; `release-gradle-plugin-portal` then
-publishes the Gradle plugin to the Gradle Plugin Portal. A change to that workflow is to be run once with the target
-`snapshot` on `develop` before a tag depends on it; nothing enforces that.
+per run, and each run waits for the maintainer's approval. `validate-gradle-plugin` comes first: the Gradle Plugin
+Portal validates the Gradle plugin and nothing is uploaded, so nothing is published while the Portal would refuse it.
+`release-maven-central` then uploads the library and the Maven plugin as one deployment to the Central Portal, where
+the maintainer releases it, and `release-gradle-plugin-portal` publishes the Gradle plugin to the Gradle Plugin
+Portal. A change to that workflow is to be run once with the target `snapshot` on `develop` before a tag depends on it;
+nothing enforces that.
 
 ## License
 
