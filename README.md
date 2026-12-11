@@ -264,10 +264,15 @@ the maintainer releases it, and `release-gradle-plugin-portal` publishes the Gra
 Portal. A change to that workflow is to be run once with the target `snapshot` on `develop` before a tag depends on it;
 nothing enforces that.
 
-After a release, the workflow Reproducible build is started on its tag
-(`gh workflow run reproducible-build.yml --ref develop -f ref=vX.Y.Z`). It builds the tag twice, the second time in
-another language, time zone, umask and directory, compares the two builds, and compares the first with what Maven
-Central and the Gradle Plugin Portal serve for that version.
+After a release, the workflow Reproducible build is run from `develop` for its tag
+(`gh workflow run reproducible-build.yml --ref develop -f ref=vX.Y.Z`; with `-f plugin_portal=false` while a new plugin
+still waits for the Gradle Plugin Portal's approval). It builds the tag twice, the second time in another language,
+time zone, umask and directory, and compares the two builds; for a release tag it also compares the first build with
+what Maven Central and the Gradle Plugin Portal serve for that version. For v1.1.0 the first build equals Maven Central
+in 10 of 10 files and the Gradle Plugin Portal in 6 of 6 (run 48812303723), but the two builds differ in the three
+javadoc jars, which carry the language of the build, and in the three module files, which record their size and
+checksums. Since #38 the build sets the javadoc's language, so 1.2.0 is the first release that can build equal in both
+environments.
 
 ## License
 
