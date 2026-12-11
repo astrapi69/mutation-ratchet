@@ -28,7 +28,7 @@ for byte the reports of one measurement run of the companion project for chapter
 are checked by hand: the detected mutants of two of those reports, as the tests expect them.
 
 The book shows the ratchet in one project. This repository makes it a tool for any project that runs PIT with the XML
-report: first as a GitHub Action, then as a Maven and a Gradle plugin.
+report: as a GitHub Action, as a Maven plugin, as a Gradle plugin, and as the Java library the two plugins call.
 
 ## Usage as a GitHub Action
 
@@ -69,6 +69,129 @@ strongest protection and SHA pinning for repositories that cannot adopt one. Rel
 ([`v1.0.0`](https://github.com/astrapi69/mutation-ratchet/releases/tag/v1.0.0), ...); no tag is ever moved, so there
 is no `v1`.
 
+## Usage as a Maven plugin
+
+From version 1.1.0, on Maven Central. Name the plugin in the POM:
+
+```xml
+<plugin>
+  <groupId>io.github.astrapi69</groupId>
+  <artifactId>mutation-ratchet-maven-plugin</artifactId>
+  <version>1.1.0</version>
+</plugin>
+```
+
+Run PIT with the output format XML, then the goal `check`:
+
+```sh
+mvn -B test-compile org.pitest:pitest-maven:mutationCoverage -DoutputFormats=HTML,XML
+mvn -B mutation-ratchet:check
+```
+
+| Goal | What it does |
+| --- | --- |
+| `mutation-ratchet:check` | compares the report with the baseline file and fails the build on a difference; never writes |
+| `mutation-ratchet:update` | rewrites the baseline file from the report; bound to no phase, a person calls it |
+
+| Parameter | Property | Default |
+| --- | --- | --- |
+| `report` | `mutationRatchet.report` | `${project.build.directory}/pit-reports/mutations.xml` |
+| `baseline` | `mutationRatchet.baseline` | `${project.basedir}/mutation-baseline.txt` |
+
+The default of `report` is where `pitest-maven` 1.30.2 writes it when its `reportsDirectory` is not set and its
+`timestampedReports` is left at false.
+
+To make the check a part of the build, give the plugin an execution with the goal `check`:
+
+```xml
+<executions>
+  <execution>
+    <goals>
+      <goal>check</goal>
+    </goals>
+  </execution>
+</executions>
+```
+
+It then runs in the phase `verify`, which is also the default phase of PIT's goal `mutationCoverage`. Maven runs the
+plugins bound to one phase in the order of the POM (since Maven 3.0.3,
+[MNG-2258](https://issues.apache.org/jira/browse/MNG-2258)), so the ratchet stands below PIT's plugin there. In a build
+of several modules, the report and the baseline file are those of each module that names the plugin.
+
+The plugin does not run PIT and sets nothing up for it: the POM configures PIT as the project needs it. The tests of
+the ratchet plugin run it with Maven 3.9.16 and 3.10.3 on Java 25, on reports PIT wrote before; the classes are
+compiled for Java 11, as PIT 1.30.2 itself is.
+
+## Usage as a Gradle plugin
+
+From version 1.1.0, at the Gradle Plugin Portal. Apply the plugin beside the one that runs PIT, here the
+[gradle-pitest-plugin](https://github.com/szpak/gradle-pitest-plugin), and let PIT write the XML report to a fixed
+place:
+
+```groovy
+plugins {
+    id 'java'
+    id 'info.solidsoft.pitest' version '1.19.0'
+    id 'io.github.astrapi69.mutation-ratchet' version '1.1.0'
+}
+
+pitest {
+    outputFormats = ['XML', 'HTML']
+    timestampedReports = false
+}
+```
+
+```sh
+./gradlew pitest mutationRatchetCheck
+```
+
+The `pitest` block shows what the ratchet needs of PIT, the XML report in a directory without a time stamp, and keeps
+PIT's HTML report beside it. What PIT needs of the project, such as `targetClasses`
+or `junit5PluginVersion`, is described in the README of the gradle-pitest-plugin.
+
+| Task | What it does |
+| --- | --- |
+| `mutationRatchetCheck` | compares the report with the baseline file and fails the build on a difference; never writes |
+| `mutationRatchetUpdate` | rewrites the baseline file from the report |
+
+Both are listed in the group `verification`. Unless set, the report is `build/reports/pitest/mutations.xml` and the
+baseline file is `mutation-baseline.txt` in the directory of the project. Other places are named in the build script:
+
+```groovy
+mutationRatchet {
+    report = layout.projectDirectory.file('pit/mutations.xml')
+    baseline = file('config/ratchet/detected-mutants.txt')
+}
+```
+
+The plugin does not run PIT and does not need the plugin that does: neither task depends on a run of PIT, so a check
+can read the report of a run that is over. When a task named `pitest` of the same project is in the same call, both
+tasks run after it, whatever the order on the command line. Both run on every call and work with the configuration
+cache.
+
+Its tests run it with Gradle 8.14.4 and 9.9.4 on Java 25, on reports PIT wrote before and with a stand-in for the task
+`pitest`; the classes are compiled for Java 11.
+
+## Usage from Java
+
+Both plugins call one library, `io.github.astrapi69:mutation-ratchet-core` on Maven Central, from version 1.1.0. It
+has no dependency but the JDK and is compiled for Java 11, so another build tool can call it as they do:
+
+```java
+MutationRatchet ratchet = new MutationRatchet(
+    file -> "my-tool update " + file, // the call a failed check names for a rewrite
+    System.out::println,
+    System.err::println);
+Outcome outcome = ratchet.check(Path.of("target/pit-reports/mutations.xml"), Path.of("mutation-baseline.txt"));
+System.exit(outcome.exitCode()); // 0, 1 or 2, as the script
+```
+
+`check` and `update` do what the script does. The library's tests run the script beside it on the same report and the
+same file and compare the exit code, the lines printed and the bytes written, so a file written by one is read by the
+other. These tests run on Linux. Three things are the library's own there: the reason it gives after a path it cannot
+read or write, the reports it reads in an encoding the JDK's XML parser knows and the script's does not, and that it
+refuses a report with a document type declaration, which a report of PIT does not have.
+
 ## The baseline file
 
 One line per detected mutant: `class | method | mutator | description`. The line number is left out, so that code
@@ -80,8 +203,10 @@ io.github.astrapi69.mutantenjagd.PriceCalculator | total | MathMutator | Replace
 ```
 
 The first file: run the action once with `mode: update`, take the file from the artifact `mutation-baseline` of that
-run, and commit it. Or run the script on a report (`python3 mutation-ratchet.py update target/pit-reports/mutations.xml
-mutation-baseline.txt`) and commit the file it writes.
+run, and commit it. Or write it from a report where the build runs and commit it: `mvn mutation-ratchet:update`,
+`./gradlew mutationRatchetUpdate`, or the script (`python3 mutation-ratchet.py update target/pit-reports/mutations.xml
+mutation-baseline.txt`). The comment at the head of a written file names the call that rewrites it, so it differs with
+the tool; comment lines are ignored, and a file written by one tool is read by the others.
 
 ## What `check` reports
 
@@ -102,6 +227,10 @@ ratchet: if this is the intended state, rewrite the file and commit it: mutation
 - **new and detected**: a detected mutant the file does not hold yet. This fails too, so that new code is protected as
   soon as its file is committed: the pull request rewrites the file, and the new lines stand in its diff.
 
+The Maven plugin and the Gradle plugin write these lines to the log of the build, as errors when the check found a
+difference, so that a quiet build shows them too. Their last line names their own call: `mvn mutation-ratchet:update`,
+or `./gradlew mutationRatchetUpdate` (in a subproject with its path, as `./gradlew :app:mutationRatchetUpdate`).
+
 When the difference is intended, take the file from the artifact of the failed run (or run `update`) and commit it.
 The file does not make a loss impossible; it makes it visible where someone looks anyway.
 
@@ -111,13 +240,23 @@ detected, and the ratchet says nothing about them. That stays the job of a thres
 ## Releasing
 
 Work goes into `develop`; `main` takes releases only. A release is two pull requests: one into `develop` that writes
-the version's entry in [CHANGELOG.md](CHANGELOG.md), then one from `develop` into `main`. The workflow CI runs by
-`workflow_dispatch` on the merge commit on `main`; the master step follows when it is green: that commit gets the tag
-`vX.Y.Z` and a GitHub release with the CHANGELOG entry as its notes. Tags are never moved or deleted.
+the version's entry in [CHANGELOG.md](CHANGELOG.md), then one from `develop` into `main`. The workflow Release gate
+runs by `workflow_dispatch` on the merge commit on `main`: a release version whose tag is free, the tests of the script
+on Linux and on Windows, the build with every test and the Javadoc without a cache, the coverage of the tests, the
+class files compiled for Java 11, no snapshot in a configuration of the build or among the Maven and Gradle versions
+the functional tests download, and no milestone, RC, alpha, beta, preview or early-access version on the runtime
+classpath. The master step follows when it is green: that commit gets the tag `vX.Y.Z` and a GitHub release with the
+CHANGELOG entry as its notes. By the rules of the project, tags are never moved or deleted; no setting of the
+repository prevents it.
 
-## Later
-
-A Maven and a Gradle plugin ([#2](https://github.com/astrapi69/mutation-ratchet/issues/2)).
+The library and the two plugins are published from that tag by the workflow Publish. It is started by hand, one target
+per run, and each run waits for the maintainer's approval. `validate-gradle-plugin` comes first, by convention: the
+Gradle Plugin Portal validates the Gradle plugin and nothing is uploaded, so that nothing is published while the Portal
+would refuse it. No target checks that the validation ran.
+`release-maven-central` then uploads the library and the Maven plugin as one deployment to the Central Portal, where
+the maintainer releases it, and `release-gradle-plugin-portal` publishes the Gradle plugin to the Gradle Plugin
+Portal. A change to that workflow is to be run once with the target `snapshot` on `develop` before a tag depends on it;
+nothing enforces that.
 
 ## License
 
