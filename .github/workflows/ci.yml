@@ -105,8 +105,9 @@ jobs:
           refused "${unsigned}" ./gradlew publishAggregationToCentralPortal -PprojectVersion=0.0.0 || failed=1
           refused "${unsigned}" ./gradlew :mutation-ratchet-gradle-plugin:publishPlugins -PprojectVersion=0.0.0 || failed=1
           # the counterpart: a snapshot in a workflow passes the rules, and stops where the plugin
-          # for Maven Central finds no token
-          refused "password is missing" ./gradlew publishAggregationToCentralSnapshots || failed=1
+          # for Maven Central finds no token. The version is named, so that the step says the same
+          # whatever version gradle.properties holds, the release version of a release among them
+          refused "password is missing" ./gradlew publishAggregationToCentralSnapshots -PprojectVersion=0.0.0-SNAPSHOT || failed=1
           exit "${failed}"
 
       # The key is made in this step, lives one day and stays in it: nothing of it goes through
