@@ -27,6 +27,21 @@ jobs:
       - name: Tests of the ratchet script
         run: python3 -m unittest discover -s tests -v
 
+  # The same tests on Windows (#25). Python writes a file with the line end of the platform
+  # unless the call says otherwise, and on Linux that is a line feed: there a test cannot see
+  # what a run on Windows writes.
+  script-on-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Python version
+        run: python --version
+
+      - name: Tests of the ratchet script
+        run: python -m unittest discover -s tests -v
+
   # The Java side (#2): the Gradle build of the core and the plugins, with its tests and its
   # formatting check. setup-gradle also validates the checksum of the wrapper jar.
   gradle:
