@@ -1,6 +1,51 @@
 ## Change log
 ----------------------
 
+Version 1.1.0
+-------------
+
+The ratchet on the Java side: a library, a Maven plugin and a Gradle plugin that do what the script does, for builds
+that run PIT without a GitHub workflow step in between. The library and the Maven plugin are published to Maven
+Central as `io.github.astrapi69:mutation-ratchet-core` and `io.github.astrapi69:mutation-ratchet-maven-plugin`, the
+Gradle plugin to the Gradle Plugin Portal as `io.github.astrapi69.mutation-ratchet`. Their classes are compiled with
+`--release 11`, the Java release PIT 1.30.2 itself is built for, so that the JVM of a build that runs PIT can load
+them; their tests run on JDK 25 only. Measured before the release by the release gate (run 48736254183, commit
+c9860f0, Temurin JDK 25.0.5 on `ubuntu-latest`): the 74 tests of the library, the 30 of the Gradle plugin, whose
+functional tests run on Gradle 8.14.4 and 9.9.4, and the 34 of the Maven plugin, whose functional tests run on Maven
+3.9.16 and 3.10.3, passed; they cover 98.8 % of the instructions and 97.3 % of the branches of the library, and every
+instruction and branch of both plugins. The 26 tests of the script passed on `ubuntu-latest` with Python 3.14.4 and on
+`windows-latest` with Python 3.12.10.
+
+ADDED:
+
+- the ratchet in Java, `io.github.astrapi69:mutation-ratchet-core`, without a dependency but the JDK: the methods
+  `check` and `update` of `MutationRatchet` do what the script does and write the same lines; the tests run the
+  script beside it on the same report and file and compare the exit code, the lines printed and the bytes written.
+  Three things are the library's own: the reason it gives after a path it cannot read or write, a report with a
+  DOCTYPE, which it refuses (the script reads it), and a report in an encoding the JDK knows and Python's parser does
+  not, which it reads (#12)
+- the Gradle plugin `io.github.astrapi69.mutation-ratchet`: the tasks `mutationRatchetCheck` and
+  `mutationRatchetUpdate`, the extension `mutationRatchet { report; baseline }`, unless set
+  `build/reports/pitest/mutations.xml` and `mutation-baseline.txt`; both tasks run after a task named `pitest` of the
+  same project when it is in the same call; tested on Gradle 8.14.4 and 9.9.4 (#13, #28)
+- the Maven plugin `io.github.astrapi69:mutation-ratchet-maven-plugin`: the goals `mutation-ratchet:check`, whose
+  default phase is `verify`, and `mutation-ratchet:update`; the parameters `report` (property
+  `mutationRatchet.report`, unless set `target/pit-reports/mutations.xml`) and `baseline` (property
+  `mutationRatchet.baseline`, unless set `mutation-baseline.txt` beside the POM); tested on Maven 3.9.16 and 3.10.3
+  (#14, #23)
+- the README: how to use the Maven plugin, the Gradle plugin and the library; its section on releasing names the
+  release gate and the workflow that publishes (#21)
+
+FIXED:
+
+- `check` right after `update`, on the same report, found a difference when the report held a detected mutant whose
+  class or description is empty: its line was written with the space of the separator at its end or start and read
+  without it. The line is now written as it is read; every other line is written as before (#15)
+- `update` of the script wrote the baseline file on Windows with a carriage return and a line feed after every line,
+  while the Java library writes a line feed alone, so the same file differed in every line depending on who last
+  wrote it. The script now writes a line feed on every platform too; `check` reads both, and a file written on
+  Windows by an earlier version gets line feeds at its next `update` (#25, #27)
+
 Version 1.0.0
 -------------
 
