@@ -189,9 +189,7 @@ System.exit(outcome.exitCode()); // 0, 1 or 2, as the script
 same file and compare the exit code, the lines printed and the bytes written, so a file written by one is read by the
 other. These tests run on Linux. Three things are the library's own there: the reason it gives after a path it cannot
 read or write, the reports it reads in an encoding the JDK's XML parser knows and the script's does not, and that it
-refuses a report with a document type declaration, which a report of PIT does not have. On Windows there is a fourth:
-the library ends every line of the file it writes with a line feed, as on every platform, and the script with a
-carriage return and a line feed ([#25](https://github.com/astrapi69/mutation-ratchet/issues/25)).
+refuses a report with a document type declaration, which a report of PIT does not have.
 
 ## The baseline file
 
