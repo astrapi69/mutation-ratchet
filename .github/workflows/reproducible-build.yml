@@ -5,9 +5,11 @@ name: Reproducible build
 # with what Maven Central serves for its version and, with plugin_portal, the Gradle plugin and its
 # marker with what the Gradle Plugin Portal serves. Compared are the POM, the Gradle module file and
 # the jars of every publication, by SHA-256; not the checksum files and not the signatures, since a
-# signature differs in every run. A file that differs, or that one side lacks, fails the job; the
-# summary names it, and for a jar the entries that differ. After reproducible-build.yml of
-# mystic-crypt-ui.
+# signature differs in every run. One exception: the Plugin Portal serves a marker POM of its own
+# (unsigned, without the name, description and URL of the one the build writes), so the marker is
+# compared with it by what it declares, its own coordinates and those of the plugin it points to. A
+# file that differs, or that one side lacks, fails the job; the summary names it, and for a jar the
+# entries that differ. After reproducible-build.yml of mystic-crypt-ui.
 #
 # After a release, on its tag:
 #   gh workflow run reproducible-build.yml --ref develop -f ref=v1.1.0
@@ -163,6 +165,22 @@ jobs:
           done
           note "the two builds: ${compared} files compared"
 
+          # what a POM declares: its own coordinates and those of each dependency, one per line
+          coordinates() {
+            python3 -I - "$1" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          ns = {"m": "http://maven.apache.org/POM/4.0.0"}
+          root = ET.parse(sys.argv[1]).getroot()
+          def gav(element):
+              return ":".join((element.findtext("m:" + key, default="", namespaces=ns) or "").strip()
+                              for key in ("groupId", "artifactId", "version"))
+          print("project " + gav(root))
+          for dependency in root.findall("m:dependencies/m:dependency", ns):
+              print("dependency " + gav(dependency))
+          PY
+          }
+
           # what the repositories serve
           compare_with() {
             local part="$1" base="$2" name="$3" served=0
@@ -171,6 +189,16 @@ jobs:
               mkdir -p "$(dirname "${remote}")"
               if ! curl -fsSL --retry 3 -A "mutation-ratchet reproducible-build" -o "${remote}" "${base}/${file}"; then
                 note "${name} does not serve ${file}"; failed=1
+              elif [ "${part}" = "portal" ] && [[ "${file}" == *.gradle.plugin-*.pom ]]; then
+                # the Portal's own marker: equal when it declares the same coordinates
+                if [ "$(coordinates "${out}/a/${part}/${file}")" = "$(coordinates "${remote}")" ]; then
+                  served=$((served + 1))
+                  note "${name}: the marker ${file} declares the same coordinates"
+                else
+                  note "${name} differs in what the marker declares: ${file}"; failed=1
+                  diff <(coordinates "${out}/a/${part}/${file}") <(coordinates "${remote}") \
+                    | while IFS= read -r line; do note "    ${line}"; done || true
+                fi
               elif [ "$(sha "${out}/a/${part}/${file}")" != "$(sha "${remote}")" ]; then
                 note "${name} differs: ${file}"; failed=1
                 explain "${out}/a/${part}/${file}" "${remote}"
