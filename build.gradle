@@ -2,6 +2,10 @@ plugins {
     alias(libs.plugins.spotless.plugin.gradle)
     alias(libs.plugins.nmcp.aggregation)
     alias(libs.plugins.nmcp.gradle.plugin) apply false
+    // ./gradlew versionCatalogUpdate writes the newest version of every entry into
+    // gradle/libs.versions.toml, a stable one unless the entry names an unstable one already; as
+    // in the other builds of the family
+    alias(libs.plugins.version.catalog.update)
 }
 
 // for what the plugin that uploads to Maven Central needs itself
@@ -44,10 +48,23 @@ spotless {
 // Named here because a module's own lookup of the catalog through its parent ends with Gradle 10
 def junitJupiter = libs.junit.jupiter
 def junitPlatformLauncher = libs.junit.platform.launcher
+def jacocoVersion = libs.versions.jacoco.version.get()
 
 subprojects {
     apply plugin: 'java-library'
     apply plugin: 'com.diffplug.spotless'
+    // The coverage of the tests, a report without a threshold, which the release gate prints
+    apply plugin: 'jacoco'
+
+    jacoco {
+        toolVersion = jacocoVersion
+    }
+
+    tasks.named('jacocoTestReport', JacocoReport) {
+        reports {
+            xml.required = true
+        }
+    }
 
     group = "$groupPackage" as Object
     version = "$projectVersion" as Object

@@ -2,13 +2,16 @@
 gradle-plugin-maven-plugin-development-version = "1.0.3"
 gradle-plugin-nmcp-version = "1.6.2"
 gradle-plugin-plugin-publish-version = "2.2.1"
-gradle-plugin-spotless-version = "8.10.4"
+gradle-plugin-spotless-version = "8.12.0"
+gradle-plugin-version-catalog-update-version = "1.1.2"
+jacoco-version = "0.8.16"
 junit-jupiter-version = "6.1.3"
 junit-platform-launcher-version = "6.1.3"
-maven-plugin-annotations-version = "3.15.1"
-maven-plugin-api-version = "3.9.16"
+maven-plugin-annotations-version = "3.16.0"
+maven-plugin-api-version = "3.10.3"
 
 [libraries]
+jacoco-agent = { module = "org.jacoco:org.jacoco.agent", version.ref = "jacoco-version" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit-jupiter-version" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit-platform-launcher-version" }
 maven-plugin-annotations = { module = "org.apache.maven.plugin-tools:maven-plugin-annotations", version.ref = "maven-plugin-annotations-version" }
@@ -20,3 +23,4 @@ nmcp-aggregation = { id = "com.gradleup.nmcp.aggregation", version.ref = "gradle
 nmcp-gradle-plugin = { id = "com.gradleup.nmcp", version.ref = "gradle-plugin-nmcp-version" }
 plugin-publish = { id = "com.gradle.plugin-publish", version.ref = "gradle-plugin-plugin-publish-version" }
 spotless-plugin-gradle = { id = "com.diffplug.spotless", version.ref = "gradle-plugin-spotless-version" }
+version-catalog-update = { id = "nl.littlerobots.version-catalog-update", version.ref = "gradle-plugin-version-catalog-update-version" }
