@@ -48,10 +48,23 @@ spotless {
 // Named here because a module's own lookup of the catalog through its parent ends with Gradle 10
 def junitJupiter = libs.junit.jupiter
 def junitPlatformLauncher = libs.junit.platform.launcher
+def jacocoVersion = libs.versions.jacoco.version.get()
 
 subprojects {
     apply plugin: 'java-library'
     apply plugin: 'com.diffplug.spotless'
+    // The coverage of the tests, a report without a threshold, which the release gate prints
+    apply plugin: 'jacoco'
+
+    jacoco {
+        toolVersion = jacocoVersion
+    }
+
+    tasks.named('jacocoTestReport', JacocoReport) {
+        reports {
+            xml.required = true
+        }
+    }
 
     group = "$groupPackage" as Object
     version = "$projectVersion" as Object
