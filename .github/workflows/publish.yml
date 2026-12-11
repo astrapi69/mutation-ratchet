@@ -8,25 +8,30 @@ name: Publish
 # tag: this workflow asks for the tag of the version, and the build refuses to send a release from
 # any other ref (gradle/uploads.gradle).
 #
-# The job runs in the environment "publishing". It holds the secrets and asks the maintainer to
-# approve each run; until then the job does not start and reads no secret.
+# The job runs in the environment "publishing", which asks the maintainer to approve each run;
+# until then the job does not start. The secrets are secrets of the repository, not of the
+# environment: the approval holds this job, and any other workflow of the repository could read
+# them, so no other workflow names them.
 #
 # One target per run:
 #   snapshot                      the core and the Maven plugin to the snapshot repository of Maven
 #                                 Central. It rehearses everything a release does but the release:
 #                                 run it on develop after any change to this file, before a tag
 #                                 depends on it.
-#   validate-gradle-plugin        the Plugin Portal validates the Gradle plugin, nothing is uploaded
+#   validate-gradle-plugin        the Plugin Portal validates the Gradle plugin, nothing is uploaded.
+#                                 Only on the tag: the Plugin Portal takes no -SNAPSHOT version,
+#                                 and the build sends a fixed version only from its tag
 #   release-maven-central         the deployment is uploaded to the Central Portal and validated
 #                                 there; the maintainer releases it in the Central Portal by hand
 #   release-gradle-plugin-portal  the Gradle plugin goes to the Plugin Portal
 #
-# A release takes the last two in that order. The Gradle plugin needs the core, and the core is on
-# Maven Central only once its deployment is released there; a version at the Plugin Portal cannot
-# be published a second time ("All versions are considered fixed",
-# https://plugins.gradle.org/docs/publish-plugin).
+# A release takes the last three in that order, each on the tag. The validation comes first, so
+# that nothing is published while the Plugin Portal would refuse the Gradle plugin. The Gradle
+# plugin needs the core, and the core is on Maven Central only once its deployment is released
+# there; a version at the Plugin Portal cannot be published a second time ("All versions are
+# considered fixed", https://plugins.gradle.org/docs/publish-plugin).
 #
-# Secrets of the environment "publishing":
+# Secrets of the repository:
 #   CENTRAL_PORTAL_TOKEN_USERNAME / CENTRAL_PORTAL_TOKEN_PASSWORD   a user token of the Central Portal
 #   GPG_PRIVATE_KEY / GPG_PASSPHRASE             the ascii-armored signing key and its passphrase
 #   GPG_KEY_ID (optional)                        the id of the signing subkey, when GPG_PRIVATE_KEY
