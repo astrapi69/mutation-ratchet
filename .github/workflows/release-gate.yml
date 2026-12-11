@@ -5,13 +5,14 @@ name: Release gate
 # when all of them are green on that very commit. The everyday CI does not replace it: this run
 # builds without any cache, and it checks what only a release has to hold.
 #
-#   version      the version is a release version, and its tag does not exist yet
+#   version      the version is a release version, and its tag does not exist yet; the Maven and
+#                Gradle versions the functional tests download are release versions too
 #   script       the tests of the script, on Linux and on Windows
 #   gradle       the build with every test and the Javadoc, without a cache; the coverage of the
 #                tests (JaCoCo, a report without a threshold); the class files of the published
 #                jars are compiled for projectReleaseTarget; no configuration, the build scripts
 #                included, resolves a snapshot, and the runtime classpath of what is published
-#                holds no pre-release version
+#                holds no milestone, RC, CR, alpha, beta, preview or early-access version
 
 on:
   workflow_dispatch: {}
@@ -40,6 +41,27 @@ jobs:
             exit 1
           fi
           echo "v${version} is free"
+
+      # The distributions the functional tests download are resolved outside the configurations
+      # that the dependency check of the job gradle reads, so their versions are checked here
+      - name: The Maven and Gradle versions of the functional tests are release versions
+        run: |
+          set -euo pipefail
+          failed=0
+          for key in functionalTestMavenVersions functionalTestGradleVersions; do
+            versions="$(sed -n "s/^${key}=//p" gradle.properties)"
+            echo "${key} ${versions}"
+            test -n "${versions}" || { echo "::error::${key} is missing"; failed=1; continue; }
+            IFS=',' read -r -a list <<< "${versions}"
+            for one in "${list[@]}"; do
+              if ! [[ "${one}" =~ ^[0-9]+(\.[0-9]+)+$ ]]; then
+                echo "::error::${key} names ${one}, no release version"
+                failed=1
+              fi
+            done
+          done
+          test "${failed}" = 0
+          echo "all release versions"
 
   script:
     strategy:
@@ -136,8 +158,8 @@ jobs:
           print("all %d jars of major %d (Java %d)" % (len(jars), expected, release))
           EOF
 
-      # A snapshot nowhere, the build scripts included; a milestone, RC, alpha, beta or preview
-      # nowhere on the runtime classpath of what is published
+      # A snapshot nowhere, the build scripts included; a milestone, RC, CR, alpha, beta, preview or
+      # early-access version nowhere on the runtime classpath of what is published
       - name: No snapshot anywhere, no pre-release on the runtime classpath
         run: |
           set -euo pipefail
@@ -159,7 +181,7 @@ jobs:
             echo "::error::a configuration resolves a snapshot"
             failed=1
           fi
-          if grep -n -E -- '[:>] ?[0-9][0-9A-Za-z.+-]*([Aa]lpha|[Bb]eta|[-.][Rr][Cc]|-M[0-9]|[Pp]review|[Mm]ilestone)' "${runtime}"; then
+          if grep -n -E -- '[:>] ?[0-9][0-9A-Za-z.+-]*([Aa]lpha|[Bb]eta|[-.][Rr][Cc]|[-.][Cc][Rr]([0-9]|[^0-9A-Za-z]|$)|-M[0-9]|[Pp]review|[Mm]ilestone|-ea([^0-9A-Za-z]|$))' "${runtime}"; then
             echo "::error::the runtime classpath holds a pre-release version"
             failed=1
           fi
