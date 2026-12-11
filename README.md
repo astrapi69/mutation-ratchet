@@ -268,10 +268,21 @@ After a release, the workflow Reproducible build is run from `develop` for its t
 (`gh workflow run reproducible-build.yml --ref develop -f ref=vX.Y.Z`; with `-f plugin_portal=false` while a new plugin
 still waits for the Gradle Plugin Portal's approval). It builds the tag twice, the second time in another language,
 time zone, umask and directory, and compares the two builds; for a release tag it also compares the first build with
-what Maven Central and the Gradle Plugin Portal serve for that version. For v1.1.0 the first build equals Maven Central
-in 10 of 10 files and the Gradle Plugin Portal in 6 of 6 (run 48812303723), but the two builds differ in the three
-javadoc jars, which carry the language of the build, and in the three module files, which record their size and
-checksums. Since #38 the build sets the javadoc's language, so 1.2.0 is the first release that can build equal in both
+what Maven Central and the Gradle Plugin Portal serve for that version.
+
+v1.1.0 is reproducible only in part (run 48812303723, 2026-12-11):
+
+- The first build, in `en_US.UTF-8`, is bit-identical with what is published: with Maven
+  Central in all 10 files of the core and the Maven plugin (POM, module, jar, sources jar, javadoc jar of each), and
+  with the Gradle Plugin Portal in the 5 files of the Gradle plugin. The Portal serves a marker POM of its own, which
+  is compared by the coordinates it declares and declares the same.
+- The two builds agree in 10 of 16 files: the 3 POMs, the 3 jars, the 3 sources jars and the marker POM.
+- They differ in 6: the javadoc jars of the core, the Maven plugin and the Gradle plugin, whose pages take the
+  language of the build (`de_DE.UTF-8` in the second), and the 3 module files, which record the size and checksums of
+  those javadoc jars.
+
+Since #38 the build sets the javadoc's language. The two builds of `develop` agree in 16 of 16 files (run
+48812308522, the head of #39 merged into `develop`), so 1.2.0 is the first release that can be reproducible in both
 environments.
 
 ## License
