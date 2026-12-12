@@ -55,6 +55,14 @@ on:
           - validate-gradle-plugin
           - release-maven-central
           - release-gradle-plugin-portal
+  # A release tag v* starts the publish chain: validate-gradle-plugin and release-maven-central
+  # run automatically on the tag, each after the maintainer approves the publishing environment.
+  # release-gradle-plugin-portal stays a manual workflow_dispatch run, because it needs the
+  # deployment to be released in the Central Portal first (the job checks that Maven Central
+  # serves the version before it publishes the Gradle plugin).
+  push:
+    tags:
+      - 'v*'
   # When the publish workflow itself changes, rehearse a snapshot on develop before a tag
   # depends on it: validate the Gradle plugin and publish a snapshot.
   pull_request:
@@ -81,6 +89,7 @@ jobs:
     environment: publishing
     if: |
       github.event_name == 'workflow_dispatch' && inputs.target == 'validate-gradle-plugin'
+      || github.event_name == 'push'
       || github.event_name == 'pull_request'
     steps:
       - name: Checkout
@@ -166,7 +175,7 @@ jobs:
     needs: validate-gradle-plugin
     runs-on: ubuntu-latest
     environment: publishing
-    if: github.event_name == 'workflow_dispatch' && inputs.target == 'release-maven-central'
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'release-maven-central' || github.event_name == 'push'
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
