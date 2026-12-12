@@ -18,6 +18,13 @@ name: Reproducible build
 # this file or the build builds its own head twice.
 
 on:
+  push:
+    tags:
+      - 'v*'
+  # After a release tag is created, build it twice and compare: once in en_US.UTF-8, UTC, umask 0022,
+  # once in de_DE.UTF-8, Pacific/Kiritimati, umask 0002, and a deeper directory. For a release tag also
+  # compare with what Maven Central and the Gradle Plugin Portal serve. Every release from v1.2.0 onward
+  # has this verification recorded.
   workflow_dispatch:
     inputs:
       ref:
