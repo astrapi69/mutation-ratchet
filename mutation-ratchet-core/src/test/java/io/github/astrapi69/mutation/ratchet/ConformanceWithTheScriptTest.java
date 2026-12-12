@@ -672,7 +672,7 @@ class ConformanceWithTheScriptTest
 			sameUpdate(2, report, target());
 
 			assertEquals(
-				"the report " + normalise(report) + " holds no mutants: nothing to compare\n",
+				normalise("the report " + report + " holds no mutants: nothing to compare\n"),
 				normalise(core.stderr()));
 			assertFalse(Files.exists(target()),
 				() -> normalise(report) + " was written to the file");
