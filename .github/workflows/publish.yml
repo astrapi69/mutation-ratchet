@@ -8,7 +8,7 @@ name: Publish
 # tag: this workflow asks for the tag of the version, and the build refuses to send a release from
 # any other ref (gradle/uploads.gradle).
 #
-# The job runs in the environment "publishing", which asks the maintainer to approve each run;
+# The jobs run in the environment "publishing", which asks the maintainer to approve each run;
 # until then the job does not start. The secrets are secrets of the repository, not of the
 # environment: the approval holds this job, and any other workflow of the repository could read
 # them, so no other workflow names them.
@@ -31,6 +31,10 @@ name: Publish
 # there; a version at the Plugin Portal cannot be published a second time ("All versions are
 # considered fixed", https://plugins.gradle.org/docs/publish-plugin).
 #
+# Order enforced with needs::
+#   validate-gradle-plugin -> release-maven-central -> release-gradle-plugin-portal
+# A release cannot bypass plugin validation.
+#
 # Secrets of the repository:
 #   CENTRAL_PORTAL_TOKEN_USERNAME / CENTRAL_PORTAL_TOKEN_PASSWORD   a user token of the Central Portal
 #   GPG_PRIVATE_KEY / GPG_PASSPHRASE             the ascii-armored signing key and its passphrase
@@ -51,6 +55,14 @@ on:
           - validate-gradle-plugin
           - release-maven-central
           - release-gradle-plugin-portal
+  # When the publish workflow itself changes, rehearse a snapshot on develop before a tag
+  # depends on it: validate the Gradle plugin and publish a snapshot.
+  pull_request:
+    branches:
+      - develop
+    paths:
+      - '.github/workflows/publish.yml'
+      - 'gradle/uploads.gradle'
 
 permissions:
   contents: read
@@ -61,41 +73,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+
+  # The Gradle plugin as the Plugin Portal would take it, nothing uploaded. Comes first so that
+  # nothing is published while the Plugin Portal would refuse the Gradle plugin.
+  validate-gradle-plugin:
     runs-on: ubuntu-latest
     environment: publishing
-    env:
-      TARGET: ${{ inputs.target }}
+    if: |
+      github.event_name == 'workflow_dispatch' && inputs.target == 'validate-gradle-plugin'
+      || github.event_name == 'pull_request'
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: The target, the version and the ref fit together
-        id: version
-        run: |
-          set -euo pipefail
-          version="$(sed -n 's/^projectVersion=//p' gradle.properties)"
-          test -n "${version}"
-          echo "version=${version}" >> "${GITHUB_OUTPUT}"
-          echo "target ${TARGET}, version ${version}, ref ${GITHUB_REF}"
-          case "${TARGET}" in
-            snapshot)
-              if [[ "${version}" != *-SNAPSHOT ]]; then
-                echo "::error::A snapshot was asked for, but the version is ${version}."
-                exit 1
-              fi
-              ;;
-            release-*)
-              if [[ "${version}" == *-SNAPSHOT ]]; then
-                echo "::error::A release was asked for, but the version is ${version}."
-                exit 1
-              fi
-              if [[ "${GITHUB_REF}" != "refs/tags/v${version}" ]]; then
-                echo "::error::The release of ${version} is started on the tag v${version}; this run is on ${GITHUB_REF}."
-                exit 1
-              fi
-              ;;
-          esac
 
       - name: Set up the JDK the build runs on
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -109,22 +98,10 @@ jobs:
         # download-and-submit setup; this workflow submits no dependency graph. Do not add download-and-submit.
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
 
-      # without a secret: the tests see none
       - name: Build, test and check the formatting
         run: ./gradlew build --warning-mode all
 
-      - name: Snapshot, the core and the Maven plugin to the snapshot repository of Maven Central
-        if: inputs.target == 'snapshot'
-        run: ./gradlew nmcpPublishAggregationToCentralPortalSnapshots
-        env:
-          CENTRAL_PORTAL_TOKEN_USERNAME: ${{ secrets.CENTRAL_PORTAL_TOKEN_USERNAME }}
-          CENTRAL_PORTAL_TOKEN_PASSWORD: ${{ secrets.CENTRAL_PORTAL_TOKEN_PASSWORD }}
-          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
-          GPG_KEY_ID: ${{ secrets.GPG_KEY_ID }}
-
       - name: Validation, the Gradle plugin as the Plugin Portal would take it, nothing uploaded
-        if: inputs.target == 'validate-gradle-plugin'
         run: ./gradlew :mutation-ratchet-gradle-plugin:publishPlugins --validate-only
         env:
           GRADLE_PUBLISH_KEY: ${{ secrets.GRADLE_PUBLISH_KEY }}
@@ -133,9 +110,100 @@ jobs:
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
           GPG_KEY_ID: ${{ secrets.GPG_KEY_ID }}
 
-      # uploaded and validated; the maintainer releases the deployment in the Central Portal
+  # Snapshot, the core and the Maven plugin to the snapshot repository of Maven Central. Runs on
+  # develop when the publish workflow changes, so that a snapshot publish verification happens
+  # before a tag depends on a changed publish workflow.
+  snapshot:
+    runs-on: ubuntu-latest
+    environment: publishing
+    if: |
+      github.event_name == 'workflow_dispatch' && inputs.target == 'snapshot'
+      || github.event_name == 'pull_request'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: The target, the version and the ref fit together
+        id: version
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^projectVersion=//p' gradle.properties)"
+          test -n "${version}"
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "target snapshot, version ${version}, ref ${GITHUB_REF}"
+          if [[ "${version}" != *-SNAPSHOT ]]; then
+            echo "::error::A snapshot was asked for, but the version is ${version}."
+            exit 1
+          fi
+
+      - name: Set up the JDK the build runs on
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        # v5.0.2, not v6: from v6 the action bundles a proprietary caching component (the maintainer's decision F2, 2026-11-20).
+        # v5.0.2 lies in the range of GHSA-chpw-2mqm-95cc (fixed in 6.4.1), which affects only the two-workflow
+        # download-and-submit setup; this workflow submits no dependency graph. Do not add download-and-submit.
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+
+      - name: Build, test and check the formatting
+        run: ./gradlew build --warning-mode all
+
+      - name: Snapshot, the core and the Maven plugin to the snapshot repository of Maven Central
+        run: ./gradlew nmcpPublishAggregationToCentralPortalSnapshots
+        env:
+          CENTRAL_PORTAL_TOKEN_USERNAME: ${{ secrets.CENTRAL_PORTAL_TOKEN_USERNAME }}
+          CENTRAL_PORTAL_TOKEN_PASSWORD: ${{ secrets.CENTRAL_PORTAL_TOKEN_PASSWORD }}
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          GPG_KEY_ID: ${{ secrets.GPG_KEY_ID }}
+
+  # Release, the core and the Maven plugin as one deployment to the Central Portal.
+  # Needs validate-gradle-plugin first: nothing is published before the plugin validates.
+  release-maven-central:
+    needs: validate-gradle-plugin
+    runs-on: ubuntu-latest
+    environment: publishing
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'release-maven-central'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: The target, the version and the ref fit together
+        id: version
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^projectVersion=//p' gradle.properties)"
+          test -n "${version}"
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "target release-maven-central, version ${version}, ref ${GITHUB_REF}"
+          if [[ "${version}" == *-SNAPSHOT ]]; then
+            echo "::error::A release was asked for, but the version is ${version}."
+            exit 1
+          fi
+          if [[ "${GITHUB_REF}" != "refs/tags/v${version}" ]]; then
+            echo "::error::The release of ${version} is started on the tag v${version}; this run is on ${GITHUB_REF}."
+            exit 1
+          fi
+
+      - name: Set up the JDK the build runs on
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        # v5.0.2, not v6: from v6 the action bundles a proprietary caching component (the maintainer's decision F2, 2026-11-20).
+        # v5.0.2 lies in the range of GHSA-chpw-2mqm-95cc (fixed in 6.4.1), which affects only the two-workflow
+        # download-and-submit setup; this workflow submits no dependency graph. Do not add download-and-submit.
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+
+      - name: Build, test and check the formatting
+        run: ./gradlew build --warning-mode all
+
       - name: Release, the core and the Maven plugin as one deployment to the Central Portal
-        if: inputs.target == 'release-maven-central'
         run: ./gradlew nmcpPublishAggregationToCentralPortal
         env:
           CENTRAL_PORTAL_TOKEN_USERNAME: ${{ secrets.CENTRAL_PORTAL_TOKEN_USERNAME }}
@@ -144,8 +212,49 @@ jobs:
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
           GPG_KEY_ID: ${{ secrets.GPG_KEY_ID }}
 
+  # Release, Maven Central serves the core the Gradle plugin needs.
+  release-gradle-plugin-portal:
+    needs: release-maven-central
+    runs-on: ubuntu-latest
+    environment: publishing
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'release-gradle-plugin-portal'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: The target, the version and the ref fit together
+        id: version
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^projectVersion=//p' gradle.properties)"
+          test -n "${version}"
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "target release-gradle-plugin-portal, version ${version}, ref ${GITHUB_REF}"
+          if [[ "${version}" == *-SNAPSHOT ]]; then
+            echo "::error::A release was asked for, but the version is ${version}."
+            exit 1
+          fi
+          if [[ "${GITHUB_REF}" != "refs/tags/v${version}" ]]; then
+            echo "::error::The release of ${version} is started on the tag v${version}; this run is on ${GITHUB_REF}."
+            exit 1
+          fi
+
+      - name: Set up the JDK the build runs on
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        # v5.0.2, not v6: from v6 the action bundles a proprietary caching component (the maintainer's decision F2, 2026-11-20).
+        # v5.0.2 lies in the range of GHSA-chpw-2mqm-95cc (fixed in 6.4.1), which affects only the two-workflow
+        # download-and-submit setup; this workflow submits no dependency graph. Do not add download-and-submit.
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+
+      - name: Build, test and check the formatting
+        run: ./gradlew build --warning-mode all
+
       - name: Release, Maven Central serves the core the Gradle plugin needs
-        if: inputs.target == 'release-gradle-plugin-portal'
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -157,7 +266,6 @@ jobs:
           done
 
       - name: Release, the Gradle plugin to the Gradle Plugin Portal
-        if: inputs.target == 'release-gradle-plugin-portal'
         run: ./gradlew :mutation-ratchet-gradle-plugin:publishPlugins
         env:
           GRADLE_PUBLISH_KEY: ${{ secrets.GRADLE_PUBLISH_KEY }}
