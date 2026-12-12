@@ -29,6 +29,9 @@ ADDED:
   files, pipe characters or special symbols in descriptions, and duplicate mutants; all implementations assert the
   same exit codes (0, 1, 2) and consistent diagnostic messages. The intentional difference that the Java XML parser
   accepts some encodings Python's parser does not is tested and documented in the edge-case tests. (#47)
+- README: a concise Quickstart section (generate initial baseline, enforce check in CI, update baseline intentionally)
+  near the top, typical pull request scenarios (weakened test, deleted code, newly covered code), and the ratchet as a
+  deterministic guardrail for AI-assisted coding workflows. (#43)
 
 FIXED:
 

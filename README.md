@@ -34,6 +34,63 @@ are checked by hand: the detected mutants of two of those reports, as the tests 
 The book shows the ratchet in one project. This repository makes it a tool for any project that runs PIT with the XML
 report: as a GitHub Action, as a Maven plugin, as a Gradle plugin, and as the Java library the two plugins call.
 
+## Quickstart
+
+Three steps to make every change to the detected mutants visible in a pull request:
+
+1. **Generate the initial baseline.** Run PIT with the XML report, then write the baseline file:
+
+   ```sh
+   mvn -B test-compile org.pitest:pitest-maven:mutationCoverage -DoutputFormats=HTML,XML
+   mvn mutation-ratchet:update
+   ```
+
+   Commit the written `mutation-baseline.txt`. The comment at the head of the file names the call that rewrites it.
+
+2. **Enforce the check in CI.** Add the check so every pull request is compared against the accepted baseline. With the
+   GitHub Action:
+
+   ```yaml
+   - name: Mutation testing with PIT
+     run: mvn -B test-compile org.pitest:pitest-maven:mutationCoverage -DoutputFormats=HTML,XML
+
+   - name: Mutation ratchet
+     uses: astrapi69/mutation-ratchet@160f1a93bbfe3c6b902c61f2b29e50ae9241e9d7 # v1.1.0
+     with:
+       report: target/pit-reports/mutations.xml
+       baseline: mutation-baseline.txt
+   ```
+
+   Or with the Maven plugin, the Gradle plugin, or the script — each reads the same baseline file and writes the same
+   lines.
+
+3. **Update the baseline intentionally.** When `check` finds a difference and it is the intended state — a test was
+   weakened, code was deleted, or new code was added — run `update` and commit the rewritten file:
+
+   ```sh
+   mvn mutation-ratchet:update
+   ```
+
+   The new lines stand in the pull request's diff, so every accepted change to the detected mutants is reviewed.
+
+## Typical pull request scenarios
+
+| What changed | What `check` reports | What to do |
+|---|---|---|
+| A test was weakened and no longer kills a mutant | `no longer detected` | Fix the test, or accept the regression and run `update` |
+| Code was deleted and its mutants left the report | `gone from the report` | Accept the deletion and run `update` |
+| New tested code adds mutants | `new and detected` | Accept the new mutants and run `update` |
+
+With `strictness: lenient`, `check` fails only on `no longer detected`; `gone from the report` and `new and detected`
+are reported as information but do not fail the check. That is useful during legitimate refactorings and deletions.
+
+## The ratchet as a guardrail for AI-assisted coding
+
+When an AI writes or changes code, it can also add or remove mutants without meaning to. The ratchet is a deterministic
+guardrail: `check` fails whenever the detected mutants of a run are not the lines of the baseline file, so an
+AI-assisted change that silently weakens tests or removes covered code shows up in the pull request before it is merged.
+Run PIT, run the ratchet, review the diff.
+
 ## Usage as a GitHub Action
 
 The action is listed on the [GitHub Marketplace](https://github.com/marketplace/actions/mutation-ratchet). Run PIT with
