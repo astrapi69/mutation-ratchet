@@ -4,9 +4,9 @@
 Version 1.2.0
 -------------
 
-The next cycle: configurable strictness for `check`, baseline files grouped by class for readability, and multi-module
-builds with custom PIT report paths. The library and both plugins keep their defaults unchanged, so existing callers
-and baseline files keep working without any change.
+The next cycle: configurable strictness for `check`, baseline files grouped by class for readability, multi-module
+builds with custom PIT report paths, and cross-platform test runs. The library and both plugins keep their defaults
+unchanged, so existing callers and baseline files keep working without any change.
 
 ADDED:
 
