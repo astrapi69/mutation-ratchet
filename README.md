@@ -204,8 +204,21 @@ One line per detected mutant: `class | method | mutator | description`. The line
 moving up or down does not look like a new mutant; a mutant that occurs twice is two lines. Lines that start with `#` and
 empty lines are ignored.
 
+`update` writes the file grouped by class: a comment line naming the class, then the mutants of that class, each sorted
+by `class`, `method`, `mutator` and `description`. Running `update` twice on the same report produces byte-identical
+output, so `update` diffs stay quiet. `check` reads the file as a flat list: comment lines and empty lines are ignored,
+and the order of the lines does not matter. Existing baseline files therefore keep working without any change — an
+unsorted legacy file passes `check` against a matching report as long as the detected mutant multiset is unchanged.
+
 ```text
-io.github.astrapi69.mutantenjagd.PriceCalculator | total | MathMutator | Replaced integer multiplication with division
+# The detected mutants of the last accepted PIT run, one per line:
+# class | method | mutator | description
+# mutation-ratchet (https://github.com/astrapi69/mutation-ratchet) fails when the detected mutants of a run
+# are not these lines. Do not edit by hand. Rewrite with:
+# mutation-ratchet.py update <mutations.xml> <this file>
+# io.github.astrapi69.mutantenjagd.AgeCheck
+io.github.astrapi69.mutantenjagd.AgeCheck | isAdult | BooleanTrueReturnValsMutator | replaced boolean return with true for io/github/astrapi69/mutantenjagd/AgeCheck::isAdult
+io.github.astrapi69.mutantenjagd.AgeCheck | isAdult | ConditionalsBoundaryMutator | changed conditional boundary
 ```
 
 The first file: run the action once with `mode: update`, take the file from the artifact `mutation-baseline` of that

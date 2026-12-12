@@ -537,6 +537,7 @@ class MutationRatchetTest
 				+ "detected mutants of a run\n"
 				+ "# are not these lines. Do not edit by hand. Rewrite with:\n"
 				+ "# mutation-ratchet.py update <mutations.xml> <this file>\n"
+				+ "# io.github.astrapi69.mutantenjagd.AgeCheck\n"
 				+ "io.github.astrapi69.mutantenjagd.AgeCheck | "),
 			read(baseline));
 	}

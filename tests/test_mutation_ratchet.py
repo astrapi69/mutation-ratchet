@@ -268,7 +268,7 @@ class MutationRatchetTest(unittest.TestCase):
 
         with open(self.baseline, "rb") as handle:
             data = handle.read()
-        self.assertEqual(20, data.count(b"\n"))
+        self.assertEqual(25, data.count(b"\n"))
         self.assertNotIn(b"\r", data)
         self.assertTrue(data.endswith(b"\n"))
 

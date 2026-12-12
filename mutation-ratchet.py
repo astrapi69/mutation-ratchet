@@ -109,10 +109,18 @@ def check(report, path):
 def update(report, path):
     _, detected = load_report(report)
     lines = sorted(detected.elements())
+    by_class = {}
+    for line in lines:
+        class_name = line.split(" | ", 1)[0]
+        by_class.setdefault(class_name, []).append(line)
     try:
         # a line feed after every line on every platform, as the Java library writes it (#25)
         with open(path, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(HEADER + "".join(line + "\n" for line in lines))
+            handle.write(HEADER)
+            for class_name in sorted(by_class):
+                handle.write("# " + class_name + "\n")
+                for line in by_class[class_name]:
+                    handle.write(line + "\n")
     except OSError as error:
         stop("cannot write the baseline file %s: %s" % (path, error))
     print("%s: written with %d detected mutants" % (os.path.basename(path), len(lines)))
