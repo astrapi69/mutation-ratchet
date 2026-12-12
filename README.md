@@ -429,11 +429,16 @@ the maintainer releases it, and `release-gradle-plugin-portal` publishes the Gra
 Portal. A change to that workflow is to be run once with the target `snapshot` on `develop` before a tag depends on it;
 nothing enforces that.
 
-After a release, the workflow Reproducible build is run from `develop` for its tag
-(`gh workflow run reproducible-build.yml --ref develop -f ref=vX.Y.Z`; with `-f plugin_portal=false` while a new plugin
-still waits for the Gradle Plugin Portal's approval). It builds the tag twice, the second time in another language,
-time zone, umask and directory, and compares the two builds; for a release tag it also compares the first build with
-what Maven Central and the Gradle Plugin Portal serve for that version.
+After a release tag is pushed, the workflow Reproducible build runs automatically for its tag. It builds the tag
+twice, the second time in another language, time zone, umask and directory, and compares the two builds; for a
+release tag it also compares the first build with what Maven Central and the Gradle Plugin Portal serve for that
+version. The workflow can also be started by hand:
+
+```sh
+gh workflow run reproducible-build.yml --ref develop -f ref=vX.Y.Z
+```
+
+with `-f plugin_portal=false` while a new plugin still waits for the Gradle Plugin Portal's approval.
 
 v1.1.0 is reproducible only in part (run 48812303723, 2026-12-11):
 

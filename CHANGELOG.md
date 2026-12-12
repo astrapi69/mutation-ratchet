@@ -32,6 +32,13 @@ ADDED:
 - README: a concise Quickstart section (generate initial baseline, enforce check in CI, update baseline intentionally)
   near the top, typical pull request scenarios (weakened test, deleted code, newly covered code), and the ratchet as a
   deterministic guardrail for AI-assisted coding workflows. (#43)
+- CI runs `mutation-ratchet-core` tests on ubuntu-latest, windows-latest and macos-latest (#48). Path separators in
+  conformance tests are normalised so that Python (backslashes on Windows) and the core (forward slashes) compare
+  equal on every operating system.
+- Reproducible build verification runs automatically on every release tag `v*` (#50): the workflow `reproducible-build.yml`
+  builds the tag twice in another language, time zone, umask and directory, and compares the two builds bit-for-bit;
+  for a release tag it also compares with what Maven Central and the Gradle Plugin Portal serve. Every release from
+  v1.2.0 onward has this verification recorded.
 
 FIXED:
 
