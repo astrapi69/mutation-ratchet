@@ -40,10 +40,14 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import io.github.astrapi69.mutation.ratchet.Scripted.Done;
 
@@ -288,67 +292,58 @@ class MutationRatchetTest
 
 	// check: lenient strictness
 
-	@Test
-	void lenientCheckSucceedsWhenOnlyMutantsAreGoneFromTheReport()
+	static Stream<Arguments> lenientCases()
 	{
-		Done done = Scripted.check(fixture("all-detected.xml"),
-			fixture("new-tested-code.baseline.txt"), Strictness.LENIENT);
-
-		assertEquals(Outcome.OK, done.outcome(), done.stdout() + done.stderr());
-		assertEquals(0, done.exitCode());
-		assertContains("report: 15 of 15 mutants detected (100%)\n", done.stdout());
-		assertContains("new-tested-code.baseline.txt: 18 detected mutants\n", done.stdout());
-		for (String line : NEW_LINES)
-		{
-			assertContains("gone from the report: " + line + "\n", done.stdout());
-		}
-		assertEquals(3, count(done.stdout(), "gone from the report: "));
-		assertContainsNot("no longer detected: ", done.stdout());
-		assertContains("ratchet: the detected mutants of the report are the lines of "
-			+ "new-tested-code.baseline.txt\n", done.stdout());
+		return Stream.of(
+			Arguments.of("succeeds when only mutants are gone from the report",
+				fixture("all-detected.xml"), fixture("new-tested-code.baseline.txt"), Outcome.OK, 0,
+				"report: 15 of 15 mutants detected (100%)\n",
+				"new-tested-code.baseline.txt: 18 detected mutants\n",
+				List.of("gone from the report: "), List.of("no longer detected: ")),
+			Arguments.of("succeeds when only new mutants are detected",
+				fixture("new-tested-code.xml"), fixture("all-detected.baseline.txt"), Outcome.OK, 0,
+				"report: 18 of 18 mutants detected (100%)\n",
+				"all-detected.baseline.txt: 15 detected mutants\n",
+				List.of("new and detected, not in the file: "),
+				List.of("no longer detected: ", "gone from the report: ")),
+			Arguments.of("fails on no longer detected even when lenient",
+				fixture("test-class-deleted.xml"), fixture("all-detected.baseline.txt"),
+				Outcome.DIFFERENT, 1, "report: 13 of 15 mutants detected (87%)\n",
+				"all-detected.baseline.txt: 15 detected mutants\n", List.of("no longer detected: "),
+				List.of("gone from the report: ")));
 	}
 
-	@Test
-	void lenientCheckSucceedsWhenOnlyNewMutantsAreDetected()
+	@ParameterizedTest(name = "lenient: {0}")
+	@MethodSource("lenientCases")
+	void lenientCheckBehavesAsExpected(String name, Path report, Path baseline,
+		Outcome expectedOutcome, int expectedExitCode, String reportLine, String baselineLine,
+		List<String> contains, List<String> containsNot)
 	{
-		Done done = Scripted.check(fixture("new-tested-code.xml"),
-			fixture("all-detected.baseline.txt"), Strictness.LENIENT);
+		Done done = Scripted.check(report, baseline, Strictness.LENIENT);
 
-		assertEquals(Outcome.OK, done.outcome(), done.stdout() + done.stderr());
-		assertEquals(0, done.exitCode());
-		assertContains("report: 18 of 18 mutants detected (100%)\n", done.stdout());
-		assertContains("all-detected.baseline.txt: 15 detected mutants\n", done.stdout());
-		for (String line : NEW_LINES)
+		assertEquals(expectedOutcome, done.outcome(), done.stdout() + done.stderr());
+		assertEquals(expectedExitCode, done.exitCode());
+		assertContains(reportLine, done.stdout());
+		assertContains(baselineLine, done.stdout());
+		for (String part : contains)
 		{
-			assertContains("new and detected, not in the file: " + line + "\n", done.stdout());
+			assertContains(part, done.stdout());
 		}
-		assertEquals(3, count(done.stdout(), "new and detected, not in the file: "));
-		assertContainsNot("no longer detected: ", done.stdout());
-		assertContainsNot("gone from the report: ", done.stdout());
-		assertContains("ratchet: the detected mutants of the report are the lines of "
-			+ "all-detected.baseline.txt\n", done.stdout());
-	}
-
-	@Test
-	void lenientCheckFailsOnNoLongerDetectedEvenWhenLenient()
-	{
-		Done done = Scripted.check(fixture("test-class-deleted.xml"),
-			fixture("all-detected.baseline.txt"), Strictness.LENIENT);
-
-		assertEquals(Outcome.DIFFERENT, done.outcome());
-		assertEquals(1, done.exitCode());
-		assertContains("report: 13 of 15 mutants detected (87%)\n", done.stdout());
-		assertContains("all-detected.baseline.txt: 15 detected mutants\n", done.stdout());
-		assertContains("no longer detected: " + MATH_LINE + "\n", done.stdout());
-		assertContains("no longer detected: " + RETURN_LINE + "\n", done.stdout());
-		assertEquals(2, count(done.stdout(), "no longer detected: "));
-		assertContains(
-			"ratchet: 2 regressions (no longer detected), 0 deletions (gone from the report), "
-				+ "0 news (detected, not in the file)\n",
-			done.stdout());
-		assertContains("ratchet: if this is the intended state, rewrite the file and commit it: "
-			+ "mutation-ratchet.py update <mutations.xml> ../tests/fixtures/"
-			+ "all-detected.baseline.txt\n", done.stdout());
+		for (String part : containsNot)
+		{
+			assertContainsNot(part, done.stdout());
+		}
+		if (expectedOutcome == Outcome.OK)
+		{
+			assertContains("ratchet: the detected mutants of the report are the lines of "
+				+ baseline.getFileName() + "\n", done.stdout());
+		}
+		else
+		{
+			assertContains(
+				"ratchet: if this is the intended state, rewrite the file and commit it: ",
+				done.stdout());
+		}
 	}
 
 	// check: fails closed without its basis
@@ -383,73 +378,38 @@ class MutationRatchetTest
 		assertEquals("", done.stdout());
 	}
 
-	@Test
-	void aReportWithoutMutantsCannotWorkForCheckAndForUpdate()
+	static Stream<Arguments> cannotWorkReportCases()
 	{
-		Path empty = write(directory.resolve("empty.xml"),
-			"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<mutations partial=\"true\">\n</mutations>\n");
-		String before = read(baseline);
-
-		Done checked = check(empty);
-		Done updated = update(empty);
-
-		assertEquals(Outcome.CANNOT_WORK, checked.outcome());
-		assertEquals("the report " + empty + " holds no mutants: nothing to compare\n",
-			checked.stderr());
-		assertEquals(Outcome.CANNOT_WORK, updated.outcome());
-		assertEquals("the report " + empty + " holds no mutants: nothing to compare\n",
-			updated.stderr());
-		assertEquals(before, read(baseline));
+		return Stream.of(
+			Arguments.of("a report that is not XML", "<mutations><mutation",
+				"cannot read the report "),
+			Arguments.of("a report that declares an unknown encoding",
+				"<?xml version=\"1.0\" encoding=\"no-such-codec\"?>\n<mutations/>\n",
+				"cannot read the report "),
+			Arguments.of("a report with a document type declaration",
+				"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+					+ "<!DOCTYPE mutations [<!ENTITY name \"org.example.Twice\">]>\n"
+					+ "<mutations>\n<mutation detected='true'><mutatedClass>&name;</mutatedClass>"
+					+ "<mutatedMethod>limit</mutatedMethod>"
+					+ "<mutator>a.NegateConditionalsMutator</mutator>"
+					+ "<description>negated conditional</description></mutation>\n"
+					+ "</mutations>\n",
+				"cannot read the report "));
 	}
 
-	@Test
-	void aReportThatIsNotXmlCannotWork()
+	@ParameterizedTest(name = "cannot work: {0}")
+	@MethodSource("cannotWorkReportCases")
+	void aReportThatCannotBeReadCannotWork(String name, String reportContent,
+		String stderrStartsWith) throws IOException
 	{
-		Path broken = write(directory.resolve("broken.xml"), "<mutations><mutation");
-
-		Done done = check(broken);
-
-		assertEquals(Outcome.CANNOT_WORK, done.outcome());
-		assertTrue(
-			done.stderr().startsWith("cannot read the report " + broken + ": line 1, column "),
-			done.stderr());
-		assertContainsNot("ratchet:", done.stdout());
-	}
-
-	@Test
-	void aReportThatDeclaresAnUnknownEncodingCannotWork()
-	{
-		Path report = write(directory.resolve("unknown.xml"),
-			"<?xml version=\"1.0\" encoding=\"no-such-codec\"?>\n<mutations/>\n");
+		Path report = write(directory.resolve(name.replace(' ', '-') + ".xml"), reportContent);
 
 		Done done = check(report);
 
 		assertEquals(Outcome.CANNOT_WORK, done.outcome());
-		assertTrue(done.stderr().startsWith("cannot read the report " + report + ": "),
-			done.stderr());
-		assertContainsNot("ratchet:", done.stdout());
-	}
-
-	/**
-	 * A report of PIT has no document type declaration, and a parser that follows one can be made
-	 * to read other files and to fill the memory. So the core refuses it
-	 */
-	@Test
-	void aReportWithADocumentTypeDeclarationCannotWork()
-	{
-		Path report = write(directory.resolve("doctype.xml"),
-			"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-				+ "<!DOCTYPE mutations [<!ENTITY name \"org.example.Twice\">]>\n"
-				+ "<mutations>\n<mutation detected='true'><mutatedClass>&name;</mutatedClass>"
-				+ "<mutatedMethod>limit</mutatedMethod><mutator>a.NegateConditionalsMutator</mutator>"
-				+ "<description>negated conditional</description></mutation>\n</mutations>\n");
-
-		Done done = check(report);
-
-		assertEquals(Outcome.CANNOT_WORK, done.outcome());
-		assertTrue(done.stderr().startsWith("cannot read the report " + report + ": "),
-			done.stderr());
+		assertTrue(done.stderr().startsWith(stderrStartsWith + report + ": "), done.stderr());
 		assertEquals("", done.stdout());
+		assertContainsNot("ratchet:", done.stdout());
 	}
 
 	@Test

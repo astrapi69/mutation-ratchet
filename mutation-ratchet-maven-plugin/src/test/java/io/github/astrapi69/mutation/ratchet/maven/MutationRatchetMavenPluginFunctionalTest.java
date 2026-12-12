@@ -411,6 +411,114 @@ class MutationRatchetMavenPluginFunctionalTest
 			build.output());
 	}
 
+	@ParameterizedTest(name = "Maven {0}")
+	@MethodSource("mavenVersions")
+	void inSeveralModulesEachModuleHasItsOwnReportAndFileAndAllPass(String mavenVersion)
+	{
+		write("pom.xml", pom("""
+				<modules>
+				  <module>app</module>
+				  <module>lib</module>
+				</modules>
+			"""));
+		write("app/pom.xml", """
+			<?xml version="1.0" encoding="UTF-8"?>
+			<project xmlns="http://maven.apache.org/POM/4.0.0">
+			  <modelVersion>4.0.0</modelVersion>
+			  <parent>
+			    <groupId>example</groupId>
+			    <artifactId>consumer</artifactId>
+			    <version>1</version>
+			  </parent>
+			  <artifactId>app</artifactId>
+			  <packaging>pom</packaging>
+			%s</project>
+			""".formatted(plugin(BOUND_TO_THE_BUILD)));
+		write("lib/pom.xml", """
+			<?xml version="1.0" encoding="UTF-8"?>
+			<project xmlns="http://maven.apache.org/POM/4.0.0">
+			  <modelVersion>4.0.0</modelVersion>
+			  <parent>
+			    <groupId>example</groupId>
+			    <artifactId>consumer</artifactId>
+			    <version>1</version>
+			  </parent>
+			  <artifactId>lib</artifactId>
+			  <packaging>pom</packaging>
+			%s</project>
+			""".formatted(plugin(BOUND_TO_THE_BUILD + """
+			    <configuration>
+			      <report>custom-pit/mutations.xml</report>
+			      <baseline>config/ratchet/detected-mutants.txt</baseline>
+			    </configuration>
+			""")));
+		place("all-detected.xml", "app/" + REPORT);
+		place("all-detected.baseline.txt", "app/" + BASELINE);
+		place("all-detected.xml", "lib/custom-pit/mutations.xml");
+		place("all-detected.baseline.txt", "lib/config/ratchet/detected-mutants.txt");
+
+		Build build = maven(mavenVersion, "verify");
+
+		assertEquals(0, build.exitCode(), build.output());
+		assertContains(
+			"ratchet: the detected mutants of the report are the lines of mutation-baseline.txt",
+			build.output());
+		assertContains(
+			"ratchet: the detected mutants of the report are the lines of detected-mutants.txt",
+			build.output());
+	}
+
+	@ParameterizedTest(name = "Maven {0}")
+	@MethodSource("mavenVersions")
+	void inSeveralModulesOneModuleFailsAndTheOthersStillRun(String mavenVersion)
+	{
+		write("pom.xml", pom("""
+				<modules>
+				  <module>app</module>
+				  <module>lib</module>
+				</modules>
+			"""));
+		write("app/pom.xml", """
+			<?xml version="1.0" encoding="UTF-8"?>
+			<project xmlns="http://maven.apache.org/POM/4.0.0">
+			  <modelVersion>4.0.0</modelVersion>
+			  <parent>
+			    <groupId>example</groupId>
+			    <artifactId>consumer</artifactId>
+			    <version>1</version>
+			  </parent>
+			  <artifactId>app</artifactId>
+			  <packaging>pom</packaging>
+			%s</project>
+			""".formatted(plugin(BOUND_TO_THE_BUILD)));
+		write("lib/pom.xml", """
+			<?xml version="1.0" encoding="UTF-8"?>
+			<project xmlns="http://maven.apache.org/POM/4.0.0">
+			  <modelVersion>4.0.0</modelVersion>
+			  <parent>
+			    <groupId>example</groupId>
+			    <artifactId>consumer</artifactId>
+			    <version>1</version>
+			  </parent>
+			  <artifactId>lib</artifactId>
+			  <packaging>pom</packaging>
+			%s</project>
+			""".formatted(plugin(BOUND_TO_THE_BUILD)));
+		place("all-detected.xml", "app/" + REPORT);
+		place("all-detected.baseline.txt", "app/" + BASELINE);
+		place("test-weakened.xml", "lib/" + REPORT);
+		place("all-detected.baseline.txt", "lib/" + BASELINE);
+
+		Build build = maven(mavenVersion, "verify");
+
+		assertEquals(1, build.exitCode(), build.output());
+		assertContains(
+			"ratchet: the detected mutants of the report are the lines of mutation-baseline.txt",
+			build.output());
+		assertContains("no longer detected: " + MATH_LINE, build.output());
+		assertContains("BUILD FAILURE", build.output());
+	}
+
 	// what the build of this repository publishes
 
 	@Test
