@@ -43,9 +43,15 @@ jobs:
         run: python -m unittest discover -s tests -v
 
   # The Java side (#2): the Gradle build of the core and the plugins, with its tests and its
-  # formatting check. setup-gradle also validates the checksum of the wrapper jar.
+  # formatting check, on every supported operating system. setup-gradle also validates the
+  # checksum of the wrapper jar. Baseline files written on Windows and on Linux are byte-identical
+  # (line feed on every platform), so a baseline from one runner passes the check on another.
   gradle:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -67,20 +73,18 @@ jobs:
       - name: Build, test and check the formatting
         run: ./gradlew build --warning-mode all
 
-      # The rehearsal of a publication, without a secret and without an upload (#2). The build can
-      # send its modules to Maven Central and to the Gradle Plugin Portal, and gradle/uploads.gradle
-      # says when it may. Whether those rules still stand on the tasks that send is nothing a test
-      # of the build shows: the first draft had them on tasks that only depend on the sending
-      # ones, the upload would have run before the rule, and the build was green. So every task
-      # that sends is called here against each rule, and has to end with the sentence of that
-      # rule. No step holds a token, so a call that passes the rules stops where the plugin for
-      # Maven Central finds none.
+      # The rehearsal of a publication, without a secret and without an upload (#2). Runs on Linux
+      # only: it calls unzip and gpg, which the Windows and macOS runners do not provide in the same
+      # shape, and it builds the deployment that Maven Central and the Gradle Plugin Portal serve,
+      # which is the same artifact whatever operating system built it.
       - name: Rehearsal, the deployment for Maven Central is built
+        if: matrix.os == 'ubuntu-latest'
         run: |
           ./gradlew nmcpZipAggregation --warning-mode all
           unzip -l build/nmcp/zip/aggregation.zip
 
       - name: Rehearsal without a key, an upload outside its rules is refused, each for its reason
+        if: matrix.os == 'ubuntu-latest'
         run: |
           set -uo pipefail
           refused() {
@@ -116,6 +120,7 @@ jobs:
       # The key is made in this step, lives one day and stays in it: nothing of it goes through
       # the environment file of the job, whose values the head of every later step prints
       - name: Rehearsal with a key made for this run, everything is signed and a release leaves only from its tag
+        if: matrix.os == 'ubuntu-latest'
         run: |
           set -euo pipefail
           GNUPGHOME="$(mktemp -d)"
