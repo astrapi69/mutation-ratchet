@@ -29,6 +29,14 @@ ADDED:
   files, pipe characters or special symbols in descriptions, and duplicate mutants; all implementations assert the
   same exit codes (0, 1, 2) and consistent diagnostic messages. The intentional difference that the Java XML parser
   accepts some encodings Python's parser does not is tested and documented in the edge-case tests. (#47)
+- README: a concise Quickstart section (generate initial baseline, enforce check in CI, update baseline intentionally)
+  near the top, typical pull request scenarios (weakened test, deleted code, newly covered code), and the ratchet as a
+  deterministic guardrail for AI-assisted coding workflows. (#43)
+- Publish workflow guards (#49): `validate-gradle-plugin` runs before `release-maven-central` and
+  `release-gradle-plugin-portal` via `needs:`, so a release cannot bypass plugin validation. A
+  `pull_request` trigger on `publish.yml` changes runs validation and a snapshot publish on
+  `develop` before a tag depends on a changed workflow. Release tags `v*` must be protected by a
+  repository ruleset (configure in Settings > Rules) so they cannot be moved or deleted.
 - CI runs `mutation-ratchet-core` tests on ubuntu-latest, windows-latest and macos-latest (#48). Path separators in
   conformance tests are normalised so that Python (backslashes on Windows) and the core (forward slashes) compare
   equal on every operating system.
