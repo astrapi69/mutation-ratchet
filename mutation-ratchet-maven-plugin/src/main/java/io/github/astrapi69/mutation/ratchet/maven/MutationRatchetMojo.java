@@ -105,9 +105,11 @@ public abstract class MutationRatchetMojo extends AbstractMojo
 		Path baselinePath = baseline.toPath();
 		List<String> printed = new ArrayList<>();
 		List<String> failed = new ArrayList<>();
-		Strictness strictnessLevel = Strictness.valueOf(strictness.toUpperCase(java.util.Locale.ROOT));
-		Outcome outcome = call(new MutationRatchet(path -> REWRITE_CALL, printed::add, failed::add,
-			strictnessLevel), reportPath, baselinePath);
+		Strictness strictnessLevel = Strictness
+			.valueOf(strictness.toUpperCase(java.util.Locale.ROOT));
+		Outcome outcome = call(
+			new MutationRatchet(path -> REWRITE_CALL, printed::add, failed::add, strictnessLevel),
+			reportPath, baselinePath);
 		if (outcome == Outcome.DIFFERENT)
 		{
 			printed.forEach(line -> getLog().error(line));

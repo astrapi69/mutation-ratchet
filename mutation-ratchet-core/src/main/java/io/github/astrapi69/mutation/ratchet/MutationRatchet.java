@@ -338,7 +338,8 @@ public final class MutationRatchet
 			text.append(line).append('\n');
 		}
 		text.append("# ").append(rewriteCall.apply(THIS_FILE)).append('\n');
-		Map<String, List<Map.Entry<String, Integer>>> byClass = new TreeMap<>(PythonText.BY_CODE_POINT);
+		Map<String, List<Map.Entry<String, Integer>>> byClass = new TreeMap<>(
+			PythonText.BY_CODE_POINT);
 		for (Map.Entry<String, Integer> mutant : report.detected().entrySet())
 		{
 			byClass.computeIfAbsent(classNameOf(mutant.getKey()), ignored -> new ArrayList<>())

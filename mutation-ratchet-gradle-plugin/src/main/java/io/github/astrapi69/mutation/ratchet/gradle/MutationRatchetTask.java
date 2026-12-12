@@ -111,8 +111,9 @@ public abstract class MutationRatchetTask extends DefaultTask
 		Strictness strictness = getStrictness().get();
 		List<String> printed = new ArrayList<>();
 		List<String> failed = new ArrayList<>();
-		Outcome outcome = call(new MutationRatchet(path -> rewriteCall, printed::add, failed::add,
-			strictness), report, baseline);
+		Outcome outcome = call(
+			new MutationRatchet(path -> rewriteCall, printed::add, failed::add, strictness), report,
+			baseline);
 		if (outcome == Outcome.DIFFERENT)
 		{
 			printed.forEach(line -> getLogger().error(line));

@@ -304,10 +304,8 @@ class MutationRatchetTest
 		}
 		assertEquals(3, count(done.stdout(), "gone from the report: "));
 		assertContainsNot("no longer detected: ", done.stdout());
-		assertContains(
-			"ratchet: the detected mutants of the report are the lines of "
-				+ "new-tested-code.baseline.txt\n",
-			done.stdout());
+		assertContains("ratchet: the detected mutants of the report are the lines of "
+			+ "new-tested-code.baseline.txt\n", done.stdout());
 	}
 
 	@Test
@@ -327,10 +325,8 @@ class MutationRatchetTest
 		assertEquals(3, count(done.stdout(), "new and detected, not in the file: "));
 		assertContainsNot("no longer detected: ", done.stdout());
 		assertContainsNot("gone from the report: ", done.stdout());
-		assertContains(
-			"ratchet: the detected mutants of the report are the lines of "
-				+ "all-detected.baseline.txt\n",
-			done.stdout());
+		assertContains("ratchet: the detected mutants of the report are the lines of "
+			+ "all-detected.baseline.txt\n", done.stdout());
 	}
 
 	@Test
@@ -350,11 +346,9 @@ class MutationRatchetTest
 			"ratchet: 2 regressions (no longer detected), 0 deletions (gone from the report), "
 				+ "0 news (detected, not in the file)\n",
 			done.stdout());
-		assertContains(
-			"ratchet: if this is the intended state, rewrite the file and commit it: "
-				+ "mutation-ratchet.py update <mutations.xml> ../tests/fixtures/"
-				+ "all-detected.baseline.txt\n",
-			done.stdout());
+		assertContains("ratchet: if this is the intended state, rewrite the file and commit it: "
+			+ "mutation-ratchet.py update <mutations.xml> ../tests/fixtures/"
+			+ "all-detected.baseline.txt\n", done.stdout());
 	}
 
 	// check: fails closed without its basis

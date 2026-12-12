@@ -25,12 +25,12 @@
 package io.github.astrapi69.mutation.ratchet;
 
 /**
- * How strictly a {@code check} treats the three kinds of difference between a report and a
- * baseline file.
+ * How strictly a {@code check} treats the three kinds of difference between a report and a baseline
+ * file.
  * <p>
- * {@link #STRICT} fails on every difference: a mutant that is no longer detected, one that is
- * gone from the report, and a new one that is detected. That is the default and the behaviour
- * since the first release.
+ * {@link #STRICT} fails on every difference: a mutant that is no longer detected, one that is gone
+ * from the report, and a new one that is detected. That is the default and the behaviour since the
+ * first release.
  * <p>
  * {@link #LENIENT} fails only on a mutant that is no longer detected: a regression. Code that was
  * deleted ({@code gone from the report}) and newly covered code ({@code new and detected}) are
