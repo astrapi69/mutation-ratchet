@@ -4,9 +4,9 @@
 Version 1.2.0
 -------------
 
-The next cycle: configurable strictness for `check`, baseline files grouped by class for readability, and multi-module
-builds with custom PIT report paths. The library and both plugins keep their defaults unchanged, so existing callers
-and baseline files keep working without any change.
+The next cycle: configurable strictness for `check`, baseline files grouped by class for readability, multi-module
+builds with custom PIT report paths, and cross-platform test runs. The library and both plugins keep their defaults
+unchanged, so existing callers and baseline files keep working without any change.
 
 ADDED:
 
@@ -29,6 +29,9 @@ ADDED:
   files, pipe characters or special symbols in descriptions, and duplicate mutants; all implementations assert the
   same exit codes (0, 1, 2) and consistent diagnostic messages. The intentional difference that the Java XML parser
   accepts some encodings Python's parser does not is tested and documented in the edge-case tests. (#47)
+- CI runs `mutation-ratchet-core` tests on ubuntu-latest, windows-latest and macos-latest (#48). Path separators in
+  conformance tests are normalised so that Python (backslashes on Windows) and the core (forward slashes) compare
+  equal on every operating system.
 
 FIXED:
 
