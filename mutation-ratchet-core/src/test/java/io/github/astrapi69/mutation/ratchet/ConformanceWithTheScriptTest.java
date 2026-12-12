@@ -127,12 +127,12 @@ class ConformanceWithTheScriptTest
 	}
 
 	/**
-	 * Normalises path separators so that the script (backslashes on Windows) and the core (forward
-	 * slashes) compare equal on every operating system
+	 * Normalises path separators and line endings so that the script (backslashes, CRLF on Windows)
+	 * and the core (forward slashes, LF) compare equal on every operating system
 	 */
 	static String normalise(String text)
 	{
-		return text.replace('\\', '/');
+		return text.replace('\\', '/').replace("\\r\\n", "\\n").replace("\\r", "\\n");
 	}
 
 	/** Normalises a path's separators */
