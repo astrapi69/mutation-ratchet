@@ -39,6 +39,7 @@ import org.gradle.work.DisableCachingByDefault;
 
 import io.github.astrapi69.mutation.ratchet.MutationRatchet;
 import io.github.astrapi69.mutation.ratchet.Outcome;
+import io.github.astrapi69.mutation.ratchet.Strictness;
 
 /**
  * What the two tasks of the ratchet share: the places of PIT's report and of the baseline file, the
@@ -90,6 +91,16 @@ public abstract class MutationRatchetTask extends DefaultTask
 	@Internal
 	public abstract Property<String> getRewriteCall();
 
+	/**
+	 * How strictly a check treats the difference between the report and the baseline file:
+	 * {@link Strictness#STRICT} (the default) fails on every difference; {@link Strictness#LENIENT}
+	 * fails only on a mutant that is no longer detected.
+	 *
+	 * @return the strictness of the check
+	 */
+	@Internal
+	public abstract Property<Strictness> getStrictness();
+
 	/** Calls the core on the report and the baseline file and ends as its outcome says */
 	@TaskAction
 	public void run()
@@ -97,10 +108,11 @@ public abstract class MutationRatchetTask extends DefaultTask
 		Path report = getReport().get().getAsFile().toPath();
 		Path baseline = getBaseline().get().getAsFile().toPath();
 		String rewriteCall = getRewriteCall().get();
+		Strictness strictness = getStrictness().get();
 		List<String> printed = new ArrayList<>();
 		List<String> failed = new ArrayList<>();
-		Outcome outcome = call(new MutationRatchet(path -> rewriteCall, printed::add, failed::add),
-			report, baseline);
+		Outcome outcome = call(new MutationRatchet(path -> rewriteCall, printed::add, failed::add,
+			strictness), report, baseline);
 		if (outcome == Outcome.DIFFERENT)
 		{
 			printed.forEach(line -> getLogger().error(line));

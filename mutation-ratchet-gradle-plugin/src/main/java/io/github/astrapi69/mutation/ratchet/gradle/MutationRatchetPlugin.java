@@ -31,6 +31,8 @@ import org.gradle.api.Plugin;
 import org.gradle.api.Project;
 import org.gradle.api.tasks.TaskContainer;
 
+import io.github.astrapi69.mutation.ratchet.Strictness;
+
 /**
  * The ratchet for mutation testing with PIT as two tasks of a build: {@value #CHECK_TASK} fails
  * when the detected mutants of PIT's report are not the lines of the baseline file in the
@@ -76,6 +78,7 @@ public class MutationRatchetPlugin implements Plugin<Project>
 			project.getLayout().getBuildDirectory().file("reports/pitest/mutations.xml"));
 		extension.getBaseline()
 			.convention(project.getLayout().getProjectDirectory().file("mutation-baseline.txt"));
+		extension.getStrictness().convention(Strictness.STRICT);
 
 		// as a person types it: the name alone in the root project, the path in any other
 		String rewriteCall = "./gradlew "
@@ -105,6 +108,7 @@ public class MutationRatchetPlugin implements Plugin<Project>
 		task.getReport().convention(extension.getReport());
 		task.getBaseline().convention(extension.getBaseline());
 		task.getRewriteCall().convention(rewriteCall);
+		task.getStrictness().convention(extension.getStrictness());
 		task.mustRunAfter(pitest);
 	}
 }
