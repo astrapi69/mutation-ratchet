@@ -427,6 +427,74 @@ class MutationRatchetTest
 		assertContainsNot("ratchet:", done.stdout());
 	}
 
+	// edge-case fixture matrix, shared across script, core and plugins
+
+	@Test
+	void anEmptyReportCannotWorkForCheckAndForUpdate()
+	{
+		Path empty = fixture("empty.xml");
+		String before = read(baseline);
+
+		Done checked = check(empty);
+		Done updated = update(empty);
+
+		assertEquals(Outcome.CANNOT_WORK, checked.outcome());
+		assertEquals("the report " + empty + " holds no mutants: nothing to compare\n",
+			checked.stderr());
+		assertEquals(Outcome.CANNOT_WORK, updated.outcome());
+		assertEquals("the report " + empty + " holds no mutants: nothing to compare\n",
+			updated.stderr());
+		assertEquals(before, read(baseline));
+	}
+
+	@Test
+	void aReportWithPipeAndSpecialCharsInDescriptionPassesWithMatchingBaseline()
+	{
+		Path pipeBaseline = fixture("pipe-chars.baseline.txt");
+
+		Done done = Scripted.check(fixture("pipe-chars.xml"), pipeBaseline);
+
+		assertEquals(Outcome.OK, done.outcome(), done.stdout() + done.stderr());
+		assertEquals(0, done.exitCode());
+		assertContains("report: 2 of 2 mutants detected (100%)\n", done.stdout());
+		assertContains("ratchet: the detected mutants of the report are the lines of "
+			+ pipeBaseline.getFileName() + "\n", done.stdout());
+	}
+
+	@Test
+	void aReportWithDuplicateMutantsPassesWithMatchingBaseline()
+	{
+		Path dupBaseline = fixture("duplicate.baseline.txt");
+
+		Done done = Scripted.check(fixture("duplicate.xml"), dupBaseline);
+
+		assertEquals(Outcome.OK, done.outcome(), done.stdout() + done.stderr());
+		assertEquals(0, done.exitCode());
+		assertContains("report: 2 of 2 mutants detected (100%)\n", done.stdout());
+		assertContains("ratchet: the detected mutants of the report are the lines of "
+			+ dupBaseline.getFileName() + "\n", done.stdout());
+	}
+
+	@Test
+	void aReportWithDuplicateMutantsFailsWhenOneBaselineLineIsMissing()
+	{
+		Path partialBaseline = write(directory.resolve("partial-duplicate.txt"),
+			"org.example.Twice | limit | NegateConditionalsMutator | negated conditional\n");
+
+		Done done = Scripted.check(fixture("duplicate.xml"), partialBaseline);
+
+		assertEquals(Outcome.DIFFERENT, done.outcome());
+		assertEquals(1, done.exitCode());
+		assertContains("report: 2 of 2 mutants detected (100%)\n", done.stdout());
+		assertContains(
+			"new and detected, not in the file: "
+				+ "org.example.Twice | limit | NegateConditionalsMutator | negated conditional\n",
+			done.stdout());
+		assertContains(
+			"ratchet: 0 no longer detected, 0 gone from the report, " + "1 new and detected\n",
+			done.stdout());
+	}
+
 	// update
 
 	@Test

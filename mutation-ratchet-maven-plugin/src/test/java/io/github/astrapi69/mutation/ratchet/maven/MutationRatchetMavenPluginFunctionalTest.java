@@ -308,6 +308,83 @@ class MutationRatchetMavenPluginFunctionalTest
 		assertFalse(build.output().contains("outputFormats"), build.output());
 	}
 
+	// edge-case fixture matrix, shared across script, core and plugins
+
+	@ParameterizedTest(name = "Maven {0}")
+	@MethodSource("mavenVersions")
+	void anEmptyReportFailsTheBuildForCheckAndForUpdate(String mavenVersion)
+	{
+		place("all-detected.baseline.txt", BASELINE);
+		place("empty.xml", REPORT);
+
+		Build checked = maven(mavenVersion, "mutation-ratchet:check");
+		Build updated = maven(mavenVersion, "mutation-ratchet:update");
+
+		for (Build build : List.of(checked, updated))
+		{
+			assertEquals(1, build.exitCode(), build.output());
+			assertContains("no mutants", build.output());
+		}
+	}
+
+	@ParameterizedTest(name = "Maven {0}")
+	@MethodSource("mavenVersions")
+	void aBrokenXmlReportFailsTheBuild(String mavenVersion)
+	{
+		place("all-detected.baseline.txt", BASELINE);
+		place("broken.xml", REPORT);
+
+		Build build = maven(mavenVersion, "mutation-ratchet:check");
+
+		assertEquals(1, build.exitCode(), build.output());
+		assertContains("cannot read the report ", build.output());
+		assertContains("mutations.xml", build.output());
+	}
+
+	@ParameterizedTest(name = "Maven {0}")
+	@MethodSource("mavenVersions")
+	void aReportWithPipeAndSpecialCharsInDescriptionPassesWithMatchingBaseline(String mavenVersion)
+	{
+		write("pom.xml", pom(plugin("""
+			    <configuration>
+			      <report>pipe/mutations.xml</report>
+			      <baseline>config/ratchet/pipe-baseline.txt</baseline>
+			    </configuration>
+			""")));
+		place("pipe-chars.xml", "pipe/mutations.xml");
+		mkdirs("config/ratchet");
+		place("pipe-chars.baseline.txt", "config/ratchet/pipe-baseline.txt");
+
+		Build checked = maven(mavenVersion, "mutation-ratchet:check");
+
+		assertEquals(0, checked.exitCode(), checked.output());
+		assertContains(
+			"ratchet: the detected mutants of the report are the lines of " + "pipe-baseline.txt",
+			checked.output());
+	}
+
+	@ParameterizedTest(name = "Maven {0}")
+	@MethodSource("mavenVersions")
+	void aReportWithDuplicateMutantsPassesWithMatchingBaseline(String mavenVersion)
+	{
+		write("pom.xml", pom(plugin("""
+			    <configuration>
+			      <report>dup/mutations.xml</report>
+			      <baseline>config/ratchet/dup-baseline.txt</baseline>
+			    </configuration>
+			""")));
+		place("duplicate.xml", "dup/mutations.xml");
+		mkdirs("config/ratchet");
+		place("duplicate.baseline.txt", "config/ratchet/dup-baseline.txt");
+
+		Build checked = maven(mavenVersion, "mutation-ratchet:check");
+
+		assertEquals(0, checked.exitCode(), checked.output());
+		assertContains(
+			"ratchet: the detected mutants of the report are the lines of " + "dup-baseline.txt",
+			checked.output());
+	}
+
 	// where the report and the file are
 
 	@ParameterizedTest(name = "Maven {0}")

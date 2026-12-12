@@ -1,0 +1,3 @@
+# Baseline for pipe-chars.xml: mutants with pipe and special characters
+org.example.Twice | limit | NegateConditionalsMutator | pipe | in description
+org.example.Twice | limit | NegateConditionalsMutator | special & < > symbols

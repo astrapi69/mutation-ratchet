@@ -25,6 +25,10 @@ ADDED:
   (#46)
 - README: a multi-module Maven section and a multi-module Gradle section show how each module names its own report
   and baseline file, and how a failing module is reported while the others still run. (#46)
+- shared edge-case fixture matrix across script, core and plugins: empty reports, malformed XML, non-UTF-8 baseline
+  files, pipe characters or special symbols in descriptions, and duplicate mutants; all implementations assert the
+  same exit codes (0, 1, 2) and consistent diagnostic messages. The intentional difference that the Java XML parser
+  accepts some encodings Python's parser does not is tested and documented in the edge-case tests. (#47)
 
 FIXED:
 
