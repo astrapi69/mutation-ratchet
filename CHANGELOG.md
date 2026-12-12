@@ -32,6 +32,11 @@ ADDED:
 - README: a concise Quickstart section (generate initial baseline, enforce check in CI, update baseline intentionally)
   near the top, typical pull request scenarios (weakened test, deleted code, newly covered code), and the ratchet as a
   deterministic guardrail for AI-assisted coding workflows. (#43)
+- Publish workflow guards (#49): `validate-gradle-plugin` runs before `release-maven-central` and
+  `release-gradle-plugin-portal` via `needs:`, so a release cannot bypass plugin validation. A
+  `pull_request` trigger on `publish.yml` changes runs validation and a snapshot publish on
+  `develop` before a tag depends on a changed workflow. Release tags `v*` must be protected by a
+  repository ruleset (configure in Settings > Rules) so they cannot be moved or deleted.
 
 FIXED:
 
