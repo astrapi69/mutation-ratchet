@@ -272,6 +272,73 @@ class MutationRatchetPluginFunctionalTest
 			result.getOutput());
 	}
 
+	@ParameterizedTest(name = "Gradle {0}")
+	@MethodSource("gradleVersions")
+	void inSeveralProjectsEachProjectHasItsOwnReportAndFileAndAllPass(String gradleVersion)
+	{
+		write("settings.gradle", "rootProject.name = 'consumer'\ninclude 'app'\ninclude 'lib'\n");
+		write("build.gradle", "");
+		write("app/build.gradle", PLUGIN + """
+			mutationRatchet {
+			    report = layout.projectDirectory.file('pit/mutations.xml')
+			    baseline = file('config/ratchet/detected-mutants.txt')
+			}
+			""");
+		write("lib/build.gradle", PLUGIN + """
+			mutationRatchet {
+			    report = layout.projectDirectory.file('custom-pit/mutations.xml')
+			    baseline = file('config/ratchet/detected-mutants.txt')
+			}
+			""");
+		place("all-detected.xml", "app/pit/mutations.xml");
+		mkdirs("app/config/ratchet");
+		place("all-detected.xml", "lib/custom-pit/mutations.xml");
+		mkdirs("lib/config/ratchet");
+
+		BuildResult appUpdated = runner(gradleVersion, ":app:mutationRatchetUpdate").build();
+		BuildResult libUpdated = runner(gradleVersion, ":lib:mutationRatchetUpdate").build();
+
+		assertEquals(TaskOutcome.SUCCESS,
+			appUpdated.task(":app:mutationRatchetUpdate").getOutcome());
+		assertEquals(TaskOutcome.SUCCESS,
+			libUpdated.task(":lib:mutationRatchetUpdate").getOutcome());
+
+		BuildResult app = runner(gradleVersion, ":app:mutationRatchetCheck").build();
+		BuildResult lib = runner(gradleVersion, ":lib:mutationRatchetCheck").build();
+
+		assertEquals(TaskOutcome.SUCCESS, app.task(":app:mutationRatchetCheck").getOutcome());
+		assertContains(
+			"ratchet: the detected mutants of the report are the lines of detected-mutants.txt",
+			app.getOutput());
+		assertEquals(TaskOutcome.SUCCESS, lib.task(":lib:mutationRatchetCheck").getOutcome());
+		assertContains(
+			"ratchet: the detected mutants of the report are the lines of detected-mutants.txt",
+			lib.getOutput());
+	}
+
+	@ParameterizedTest(name = "Gradle {0}")
+	@MethodSource("gradleVersions")
+	void inSeveralProjectsOneProjectFailsAndTheOthersStillRun(String gradleVersion)
+	{
+		write("settings.gradle", "rootProject.name = 'consumer'\ninclude 'app'\ninclude 'lib'\n");
+		write("build.gradle", "");
+		write("app/build.gradle", PLUGIN);
+		write("lib/build.gradle", PLUGIN);
+		place("all-detected.xml", "app/" + REPORT);
+		place("all-detected.baseline.txt", "app/" + BASELINE);
+		place("test-weakened.xml", "lib/" + REPORT);
+		place("all-detected.baseline.txt", "lib/" + BASELINE);
+
+		BuildResult app = runner(gradleVersion, ":app:mutationRatchetCheck").build();
+		BuildResult lib = runner(gradleVersion, ":lib:mutationRatchetCheck").buildAndFail();
+
+		assertEquals(TaskOutcome.SUCCESS, app.task(":app:mutationRatchetCheck").getOutcome());
+		assertEquals(TaskOutcome.FAILED, lib.task(":lib:mutationRatchetCheck").getOutcome());
+		assertContains("no longer detected: " + MATH_LINE, lib.getOutput());
+		assertContains("ratchet: if this is the intended state, rewrite the file and commit it: "
+			+ "./gradlew :lib:mutationRatchetUpdate", lib.getOutput());
+	}
+
 	// with PIT in the same build
 
 	@ParameterizedTest(name = "Gradle {0}")

@@ -1,6 +1,36 @@
 ## Change log
 ----------------------
 
+Version 1.2.0
+-------------
+
+The next cycle: configurable strictness for `check`, baseline files grouped by class for readability, and multi-module
+builds with custom PIT report paths. The library and both plugins keep their defaults unchanged, so existing callers
+and baseline files keep working without any change.
+
+ADDED:
+
+- configurable strictness for `check`: `strict` (the default, unchanged since 1.0.0) fails on every difference — no
+  longer detected, gone from the report, and new and detected; `lenient` fails only on a mutant that is no longer
+  detected, and reports deletions and newly detected mutants as information. Available in the core
+  (`MutationRatchet(rewriteCall, out, err, Strictness)`), the script (`--strictness lenient`), the Maven plugin
+  (`mutationRatchet.strictness`), the Gradle plugin (`strictness = 'lenient'`) and the GitHub Action (`strictness`).
+  (#41, #42, #45)
+- `update` writes the baseline file grouped by class: a comment line naming the class, then the mutants of that class,
+  each sorted by class, method, mutator and description. Running `update` twice produces byte-identical output.
+  `check` keeps reading the file as a flat list: comment lines and empty lines are ignored, line order does not matter,
+  so existing baseline files keep working without any change. Applied identically in the core and the script. (#44)
+- functional tests for multi-module Maven and Gradle builds: each module or subproject has its own `report` and
+  `baseline`, resolved relative to its own POM or build script, and a failing module does not stop the others.
+  (#46)
+- README: a multi-module Maven section and a multi-module Gradle section show how each module names its own report
+  and baseline file, and how a failing module is reported while the others still run. (#46)
+
+FIXED:
+
+- spotless formatting of the new code in `MutationRatchet.java` (the `byClass` map) and
+  `MutationRatchetTask.java` (the `strictness` constructor call) so the CI `spotlessJavaCheck` passes.
+
 Version 1.1.0
 -------------
 

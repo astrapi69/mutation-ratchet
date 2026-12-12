@@ -127,9 +127,66 @@ plugins bound to one phase in the order of the POM (since Maven 3.0.3,
 [MNG-2258](https://issues.apache.org/jira/browse/MNG-2258)), so the ratchet stands below PIT's plugin there. In a build
 of several modules, the report and the baseline file are those of each module that names the plugin.
 
+Each module resolves its own `report` and `baseline` relative to its own POM, so different modules can use different
+places. A module that does not name the plugin is left alone:
+
+```xml
+<modules>
+  <module>app</module>
+  <module>lib</module>
+</modules>
+```
+
 The plugin does not run PIT and sets nothing up for it: the POM configures PIT as the project needs it. The tests of
 the ratchet plugin run it with Maven 3.9.16 and 3.10.3 on Java 25, on reports PIT wrote before; the classes are
 compiled for Java 11, as PIT 1.30.2 itself is.
+
+### A multi-module Maven build
+
+```xml
+<project>
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>example</groupId>
+  <artifactId>consumer</artifactId>
+  <version>1</version>
+  <packaging>pom</packaging>
+  <modules>
+    <module>app</module>
+    <module>lib</module>
+  </modules>
+</project>
+```
+
+Every module that names the plugin has its own `report` and `baseline`:
+
+```xml
+<!-- app/pom.xml: the default place -->
+<plugin>
+  <groupId>io.github.astrapi69</groupId>
+  <artifactId>mutation-ratchet-maven-plugin</artifactId>
+  <version>1.1.0</version>
+  <configuration>
+    <report>target/pit-reports/mutations.xml</report>
+    <baseline>mutation-baseline.txt</baseline>
+  </configuration>
+</plugin>
+```
+
+```xml
+<!-- lib/pom.xml: a custom place -->
+<plugin>
+  <groupId>io.github.astrapi69</groupId>
+  <artifactId>mutation-ratchet-maven-plugin</artifactId>
+  <version>1.1.0</version>
+  <configuration>
+    <report>custom-pit/mutations.xml</report>
+    <baseline>config/ratchet/detected-mutants.txt</baseline>
+  </configuration>
+</plugin>
+```
+
+`mvn verify` started at the root runs the check of every module that names the plugin, each against its own files.
+If one module fails, Maven reports that module's failure; the other modules still run their own checks.
 
 ## Usage as a Gradle plugin
 
@@ -181,10 +238,42 @@ can read the report of a run that is over. When a task named `pitest` of the sam
 tasks run after it, whatever the order on the command line. Both run on every call and work with the configuration
 cache.
 
+### A multi-module Gradle build
+
+Every subproject that applies the plugin has its own `report` and `baseline`, set in its own `build.gradle`:
+
+```groovy
+settings.gradle
+rootProject.name = 'consumer'
+include 'app'
+include 'lib'
+
+app/build.gradle
+plugins {
+    id 'io.github.astrapi69.mutation-ratchet' version '1.1.0'
+}
+mutationRatchet {
+    report = layout.projectDirectory.file('pit/mutations.xml')
+    baseline = file('config/ratchet/detected-mutants.txt')
+}
+
+lib/build.gradle
+plugins {
+    id 'io.github.astrapi69.mutation-ratchet' version '1.1.0'
+}
+mutationRatchet {
+    report = layout.projectDirectory.file('custom-pit/mutations.xml')
+    baseline = file('config/ratchet/detected-mutants.txt')
+}
+```
+
+`./gradlew :app:mutationRatchetCheck :lib:mutationRatchetCheck` runs the check of both subprojects, each against its
+own report and its own baseline file. If one subproject fails, its task fails; the other subproject's task still runs.
+
+A subproject that does not apply the plugin is left alone.
+
 Its tests run it with Gradle 8.14.4 and 9.9.4 on Java 25, on reports PIT wrote before and with a stand-in for the task
 `pitest`; the classes are compiled for Java 11.
-
-## Usage from Java
 
 Both plugins call one library, `io.github.astrapi69:mutation-ratchet-core` on Maven Central, from version 1.1.0. It
 has no dependency but the JDK and is compiled for Java 11, so another build tool can call it as they do:
