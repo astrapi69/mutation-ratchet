@@ -60,10 +60,12 @@ With Gradle and the [gradle-pitest-plugin](https://github.com/szpak/gradle-pites
 | `baseline` | `mutation-baseline.txt` | the file with the detected mutants of the last accepted run |
 | `mode` | `check` | `check` compares, `update` rewrites the file from the report |
 | `artifact-name` | `mutation-baseline` | the name of the uploaded artifact: when `check` finds a difference, the file as the run would write it; with `update`, the file it wrote. Empty for no upload |
+| `strictness` | `strict` | `strict` (default) fails on every difference; `lenient` fails only on a mutant that is no longer detected and reports deletions (`gone from the report`) and newly detected mutants (`new and detected`) as information |
 
 The output `exit-code` is 0 (no difference, or the file written), 1 (`check` found a difference) or 2 (the ratchet
 could not do its work: the report is missing, cannot be parsed or holds no mutants, the baseline file cannot be read or
-written, or the mode is wrong). The action fails on 1 and 2.
+written, or the mode is wrong). The action fails on 1 and 2. With `strictness: lenient`, exit code 1 means only that a
+previously detected mutant survives as a regression; code that was deleted or newly covered does not fail the check.
 
 The action runs `python3` with the standard library only. Its tests run on `ubuntu-latest` (an Ubuntu 26.04 image with
 Python 3.14 in December 2026); other runners are not tested yet.
@@ -103,6 +105,7 @@ mvn -B mutation-ratchet:check
 | --- | --- | --- |
 | `report` | `mutationRatchet.report` | `${project.build.directory}/pit-reports/mutations.xml` |
 | `baseline` | `mutationRatchet.baseline` | `${project.basedir}/mutation-baseline.txt` |
+| `strictness` | `mutationRatchet.strictness` | `strict` — `strict` fails on every difference; `lenient` fails only on a mutant that is no longer detected |
 
 The default of `report` is where `pitest-maven` 1.30.2 writes it when its `reportsDirectory` is not set and its
 `timestampedReports` is left at false.
@@ -161,12 +164,15 @@ or `junit5PluginVersion`, is described in the README of the gradle-pitest-plugin
 | `mutationRatchetUpdate` | rewrites the baseline file from the report |
 
 Both are listed in the group `verification`. Unless set, the report is `build/reports/pitest/mutations.xml` and the
-baseline file is `mutation-baseline.txt` in the directory of the project. Other places are named in the build script:
+baseline file is `mutation-baseline.txt` in the directory of the project. The check runs with `strictness = strict`
+unless set otherwise: `strict` fails on every difference; `lenient` fails only on a mutant that is no longer detected.
+Other places are named in the build script:
 
 ```groovy
 mutationRatchet {
     report = layout.projectDirectory.file('pit/mutations.xml')
     baseline = file('config/ratchet/detected-mutants.txt')
+    strictness = 'lenient'   // optional, default 'strict'
 }
 ```
 

@@ -286,6 +286,77 @@ class MutationRatchetTest
 		assertEquals(before, read(baseline));
 	}
 
+	// check: lenient strictness
+
+	@Test
+	void lenientCheckSucceedsWhenOnlyMutantsAreGoneFromTheReport()
+	{
+		Done done = Scripted.check(fixture("all-detected.xml"),
+			fixture("new-tested-code.baseline.txt"), Strictness.LENIENT);
+
+		assertEquals(Outcome.OK, done.outcome(), done.stdout() + done.stderr());
+		assertEquals(0, done.exitCode());
+		assertContains("report: 15 of 15 mutants detected (100%)\n", done.stdout());
+		assertContains("new-tested-code.baseline.txt: 18 detected mutants\n", done.stdout());
+		for (String line : NEW_LINES)
+		{
+			assertContains("gone from the report: " + line + "\n", done.stdout());
+		}
+		assertEquals(3, count(done.stdout(), "gone from the report: "));
+		assertContainsNot("no longer detected: ", done.stdout());
+		assertContains(
+			"ratchet: the detected mutants of the report are the lines of "
+				+ "new-tested-code.baseline.txt\n",
+			done.stdout());
+	}
+
+	@Test
+	void lenientCheckSucceedsWhenOnlyNewMutantsAreDetected()
+	{
+		Done done = Scripted.check(fixture("new-tested-code.xml"),
+			fixture("all-detected.baseline.txt"), Strictness.LENIENT);
+
+		assertEquals(Outcome.OK, done.outcome(), done.stdout() + done.stderr());
+		assertEquals(0, done.exitCode());
+		assertContains("report: 18 of 18 mutants detected (100%)\n", done.stdout());
+		assertContains("all-detected.baseline.txt: 15 detected mutants\n", done.stdout());
+		for (String line : NEW_LINES)
+		{
+			assertContains("new and detected, not in the file: " + line + "\n", done.stdout());
+		}
+		assertEquals(3, count(done.stdout(), "new and detected, not in the file: "));
+		assertContainsNot("no longer detected: ", done.stdout());
+		assertContainsNot("gone from the report: ", done.stdout());
+		assertContains(
+			"ratchet: the detected mutants of the report are the lines of "
+				+ "all-detected.baseline.txt\n",
+			done.stdout());
+	}
+
+	@Test
+	void lenientCheckFailsOnNoLongerDetectedEvenWhenLenient()
+	{
+		Done done = Scripted.check(fixture("test-class-deleted.xml"),
+			fixture("all-detected.baseline.txt"), Strictness.LENIENT);
+
+		assertEquals(Outcome.DIFFERENT, done.outcome());
+		assertEquals(1, done.exitCode());
+		assertContains("report: 13 of 15 mutants detected (87%)\n", done.stdout());
+		assertContains("all-detected.baseline.txt: 15 detected mutants\n", done.stdout());
+		assertContains("no longer detected: " + MATH_LINE + "\n", done.stdout());
+		assertContains("no longer detected: " + RETURN_LINE + "\n", done.stdout());
+		assertEquals(2, count(done.stdout(), "no longer detected: "));
+		assertContains(
+			"ratchet: 2 regressions (no longer detected), 0 deletions (gone from the report), "
+				+ "0 news (detected, not in the file)\n",
+			done.stdout());
+		assertContains(
+			"ratchet: if this is the intended state, rewrite the file and commit it: "
+				+ "mutation-ratchet.py update <mutations.xml> ../tests/fixtures/"
+				+ "all-detected.baseline.txt\n",
+			done.stdout());
+	}
+
 	// check: fails closed without its basis
 
 	@Test

@@ -470,9 +470,9 @@ class MutationRatchetMavenPluginFunctionalTest
 		assertContains("a person calls it, as mvn mutation-ratchet:update.",
 			inOneLine(text(descriptor, "/plugin/mojos/mojo[goal='update']/description")));
 
-		// of the plugin, of its two goals and of the two parameters of each
+		// of the plugin, of its two goals and of the three parameters of each
 		List<String> descriptions = texts(descriptor, "//description", "string(.)");
-		assertEquals(7, descriptions.size());
+		assertEquals(9, descriptions.size());
 		for (String description : descriptions)
 		{
 			assertFalse(description.contains("{@"), () -> "a tag of Javadoc in: " + description);
