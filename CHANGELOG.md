@@ -29,6 +29,13 @@ ADDED:
   files, pipe characters or special symbols in descriptions, and duplicate mutants; all implementations assert the
   same exit codes (0, 1, 2) and consistent diagnostic messages. The intentional difference that the Java XML parser
   accepts some encodings Python's parser does not is tested and documented in the edge-case tests. (#47)
+- CI runs `mutation-ratchet-core` tests on ubuntu-latest, windows-latest and macos-latest (#48). Path separators in
+  conformance tests are normalised so that Python (backslashes on Windows) and the core (forward slashes) compare
+  equal on every operating system.
+- Reproducible build verification runs automatically on every release tag `v*` (#50): the workflow `reproducible-build.yml`
+  builds the tag twice in another language, time zone, umask and directory, and compares the two builds bit-for-bit;
+  for a release tag it also compares with what Maven Central and the Gradle Plugin Portal serve. Every release from
+  v1.2.0 onward has this verification recorded.
 
 FIXED:
 
