@@ -37,6 +37,7 @@ import org.apache.maven.plugins.annotations.Parameter;
 
 import io.github.astrapi69.mutation.ratchet.MutationRatchet;
 import io.github.astrapi69.mutation.ratchet.Outcome;
+import io.github.astrapi69.mutation.ratchet.Strictness;
 
 /**
  * What the two goals of the ratchet share: the places of PIT's report and of the baseline file, the
@@ -82,6 +83,15 @@ public abstract class MutationRatchetMojo extends AbstractMojo
 	@Parameter(property = "mutationRatchet.baseline", defaultValue = "${project.basedir}/mutation-baseline.txt", required = true)
 	private File baseline;
 
+	/**
+	 * How strictly a check treats the difference between the report and the baseline file:
+	 * <code>strict</code> (the default) fails on every difference; <code>lenient</code> fails only
+	 * on a mutant that is no longer detected, and reports deletions and newly detected mutants as
+	 * information.
+	 */
+	@Parameter(property = "mutationRatchet.strictness", defaultValue = "strict")
+	private String strictness;
+
 	/** For the two goals of the plugin, which Maven makes */
 	protected MutationRatchetMojo()
 	{
@@ -95,7 +105,10 @@ public abstract class MutationRatchetMojo extends AbstractMojo
 		Path baselinePath = baseline.toPath();
 		List<String> printed = new ArrayList<>();
 		List<String> failed = new ArrayList<>();
-		Outcome outcome = call(new MutationRatchet(path -> REWRITE_CALL, printed::add, failed::add),
+		Strictness strictnessLevel = Strictness
+			.valueOf(strictness.toUpperCase(java.util.Locale.ROOT));
+		Outcome outcome = call(
+			new MutationRatchet(path -> REWRITE_CALL, printed::add, failed::add, strictnessLevel),
 			reportPath, baselinePath);
 		if (outcome == Outcome.DIFFERENT)
 		{

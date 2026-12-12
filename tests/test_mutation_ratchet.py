@@ -54,8 +54,11 @@ class MutationRatchetTest(unittest.TestCase):
         return self.write("twice.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<mutations partial=\"true\">\n"
                           + mutation(first_detected, 7) + mutation(second_detected, 9) + "</mutations>\n")
 
-    def check(self, report, baseline=None):
-        return run_script("mutation-ratchet.py", "check", report, baseline or self.baseline)
+    def check(self, report, baseline=None, strictness="strict"):
+        args = ["check", report, baseline or self.baseline]
+        if strictness != "strict":
+            args.append(strictness)
+        return run_script("mutation-ratchet.py", *args)
 
     def update(self, report, baseline=None):
         return run_script("mutation-ratchet.py", "update", report, baseline or self.baseline)
@@ -125,6 +128,49 @@ class MutationRatchetTest(unittest.TestCase):
         self.assertEqual(3, done.stdout.count("gone from the report: "))
         self.assertNotIn("no longer detected: ", done.stdout)
         self.assertIn("ratchet: 0 no longer detected, 3 gone from the report, 0 new and detected\n", done.stdout)
+
+    def test_lenient_check_succeeds_when_only_mutants_are_gone_from_the_report(self):
+        done = self.check(fixture("all-detected.xml"),
+                          fixture("new-tested-code.baseline.txt"), strictness="lenient")
+
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn("report: 15 of 15 mutants detected (100%)\n", done.stdout)
+        self.assertIn("new-tested-code.baseline.txt: 18 detected mutants\n", done.stdout)
+        for line in NEW_LINES:
+            self.assertIn("gone from the report: " + line + "\n", done.stdout)
+        self.assertEqual(3, done.stdout.count("gone from the report: "))
+        self.assertNotIn("no longer detected: ", done.stdout)
+        self.assertIn("ratchet: the detected mutants of the report are the lines of "
+                      "new-tested-code.baseline.txt\n", done.stdout)
+
+    def test_lenient_check_succeeds_when_only_new_mutants_are_detected(self):
+        done = self.check(fixture("new-tested-code.xml"),
+                          fixture("all-detected.baseline.txt"), strictness="lenient")
+
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn("report: 18 of 18 mutants detected (100%)\n", done.stdout)
+        self.assertIn("all-detected.baseline.txt: 15 detected mutants\n", done.stdout)
+        for line in NEW_LINES:
+            self.assertIn("new and detected, not in the file: " + line + "\n", done.stdout)
+        self.assertEqual(3, done.stdout.count("new and detected, not in the file: "))
+        self.assertNotIn("no longer detected: ", done.stdout)
+        self.assertNotIn("gone from the report: ", done.stdout)
+        self.assertIn("ratchet: the detected mutants of the report are the lines of "
+                      "all-detected.baseline.txt\n", done.stdout)
+
+    def test_lenient_check_fails_on_no_longer_detected(self):
+        done = self.check(fixture("test-class-deleted.xml"),
+                          fixture("all-detected.baseline.txt"), strictness="lenient")
+
+        self.assertEqual(1, done.returncode)
+        self.assertIn("report: 13 of 15 mutants detected (87%)\n", done.stdout)
+        self.assertIn("all-detected.baseline.txt: 15 detected mutants\n", done.stdout)
+        self.assertIn("no longer detected: " + MATH_LINE + "\n", done.stdout)
+        self.assertIn("no longer detected: " + RETURN_LINE + "\n", done.stdout)
+        self.assertEqual(2, done.stdout.count("no longer detected: "))
+        self.assertIn("ratchet: 2 regression(s) (no longer detected), 0 deletion(s) "
+                      "(gone from the report), 0 new(s) (detected, not in the file)\n", done.stdout)
+        self.assertIn("mutation-ratchet.py update", done.stdout)
 
     def test_check_counts_a_mutant_that_occurs_twice_twice(self):
         baseline = self.write("twice.txt", TWICE_LINE + "\n" + TWICE_LINE + "\n")
@@ -268,7 +314,7 @@ class MutationRatchetTest(unittest.TestCase):
 
         with open(self.baseline, "rb") as handle:
             data = handle.read()
-        self.assertEqual(20, data.count(b"\n"))
+        self.assertEqual(25, data.count(b"\n"))
         self.assertNotIn(b"\r", data)
         self.assertTrue(data.endswith(b"\n"))
 

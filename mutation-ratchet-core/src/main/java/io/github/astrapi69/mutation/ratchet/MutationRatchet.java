@@ -39,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.SortedSet;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
@@ -92,8 +93,12 @@ public final class MutationRatchet
 
 	private final Consumer<String> err;
 
+	/** Whether only a regression fails the check, or every difference */
+	private final Strictness strictness;
+
 	/**
-	 * A ratchet that prints to the given places and names the given call for a rewrite
+	 * A ratchet that prints to the given places and names the given call for a rewrite, with the
+	 * default strictness {@link Strictness#STRICT}
 	 *
 	 * @param rewriteCall
 	 *            gives, for the path of a baseline file, the call that rewrites that file, as
@@ -112,9 +117,37 @@ public final class MutationRatchet
 	public MutationRatchet(UnaryOperator<String> rewriteCall, Consumer<String> out,
 		Consumer<String> err)
 	{
+		this(rewriteCall, out, err, Strictness.STRICT);
+	}
+
+	/**
+	 * A ratchet that prints to the given places and names the given call for a rewrite, with the
+	 * given strictness
+	 *
+	 * @param rewriteCall
+	 *            gives, for the path of a baseline file, the call that rewrites that file, as
+	 *            whoever uses this build tool would type it. A failed check prints it, and so does
+	 *            the message about a file that cannot be read. It is also asked with
+	 *            {@code <this file>} in place of a path, for the comment at the head of the file
+	 *            that update writes
+	 * @param out
+	 *            takes what the script prints to its standard output, one line per call, without
+	 *            the line end
+	 * @param err
+	 *            takes what the script prints to its standard error, in the same way
+	 * @param strictness
+	 *            whether only a regression fails the check ({@link Strictness#LENIENT}) or every
+	 *            difference does ({@link Strictness#STRICT})
+	 * @throws NullPointerException
+	 *             if one of the four is null
+	 */
+	public MutationRatchet(UnaryOperator<String> rewriteCall, Consumer<String> out,
+		Consumer<String> err, Strictness strictness)
+	{
 		this.rewriteCall = Objects.requireNonNull(rewriteCall, "rewriteCall");
 		this.out = Objects.requireNonNull(out, "out");
 		this.err = Objects.requireNonNull(err, "err");
+		this.strictness = Objects.requireNonNull(strictness, "strictness");
 	}
 
 	/**
@@ -266,8 +299,24 @@ public final class MutationRatchet
 			out.accept("ratchet: the detected mutants of the report are the lines of " + name);
 			return Outcome.OK;
 		}
-		out.accept("ratchet: " + lost.size() + " no longer detected, " + gone.size()
-			+ " gone from the report, " + added.size() + " new and detected");
+		boolean regression = !lost.isEmpty();
+		if (strictness == Strictness.LENIENT && !regression)
+		{
+			out.accept("ratchet: the detected mutants of the report are the lines of " + name);
+			return Outcome.OK;
+		}
+		if (strictness == Strictness.LENIENT)
+		{
+			out.accept("ratchet: " + lost.size() + " regression" + (lost.size() == 1 ? "" : "s")
+				+ " (no longer detected), " + gone.size() + " deletion"
+				+ (gone.size() == 1 ? "" : "s") + " (gone from the report), " + added.size()
+				+ " new" + (added.size() == 1 ? "" : "s") + " (detected, not in the file)");
+		}
+		else
+		{
+			out.accept("ratchet: " + lost.size() + " no longer detected, " + gone.size()
+				+ " gone from the report, " + added.size() + " new and detected");
+		}
 		out.accept("ratchet: if this is the intended state, rewrite the file and commit it: "
 			+ rewriteCall.apply(path.toString()));
 		return Outcome.DIFFERENT;
@@ -289,11 +338,22 @@ public final class MutationRatchet
 			text.append(line).append('\n');
 		}
 		text.append("# ").append(rewriteCall.apply(THIS_FILE)).append('\n');
+		Map<String, List<Map.Entry<String, Integer>>> byClass = new TreeMap<>(
+			PythonText.BY_CODE_POINT);
 		for (Map.Entry<String, Integer> mutant : report.detected().entrySet())
 		{
-			for (int times = mutant.getValue(); times > 0; times--)
+			byClass.computeIfAbsent(classNameOf(mutant.getKey()), ignored -> new ArrayList<>())
+				.add(mutant);
+		}
+		for (Map.Entry<String, List<Map.Entry<String, Integer>>> classEntry : byClass.entrySet())
+		{
+			text.append("# ").append(classEntry.getKey()).append('\n');
+			for (Map.Entry<String, Integer> mutant : classEntry.getValue())
 			{
-				text.append(mutant.getKey()).append('\n');
+				for (int times = mutant.getValue(); times > 0; times--)
+				{
+					text.append(mutant.getKey()).append('\n');
+				}
 			}
 		}
 		try
@@ -304,6 +364,13 @@ public final class MutationRatchet
 		{
 			throw new CannotWork("cannot write the baseline file " + path + ": " + reasonOf(e));
 		}
+	}
+
+	/** The class part of a mutant line, everything before the first {@code | } */
+	private static String classNameOf(String line)
+	{
+		int separator = line.indexOf(" | ");
+		return separator < 0 ? line : line.substring(0, separator);
 	}
 
 	private Outcome cannotWork(CannotWork reason)

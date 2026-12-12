@@ -64,10 +64,15 @@ final class Scripted
 
 	static Done check(Path report, Path baseline)
 	{
+		return check(report, baseline, Strictness.STRICT);
+	}
+
+	static Done check(Path report, Path baseline, Strictness strictness)
+	{
 		List<String> out = new ArrayList<>();
 		List<String> err = new ArrayList<>();
-		Outcome outcome = new MutationRatchet(path -> REWRITE + path, out::add, err::add)
-			.check(report, baseline);
+		Outcome outcome = new MutationRatchet(path -> REWRITE + path, out::add, err::add,
+			strictness).check(report, baseline);
 		return new Done(outcome, text(out), text(err));
 	}
 

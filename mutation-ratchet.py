@@ -25,7 +25,10 @@ import sys
 import xml.etree.ElementTree as ET
 from collections import Counter
 
-USAGE = "usage: mutation-ratchet.py check|update <mutations.xml> <baseline file>"
+USAGE = ("usage: mutation-ratchet.py check|update <mutations.xml> <baseline file>\n"
+         "       [strict|lenient]  strictness of check (default strict): lenient fails only on\n"
+         "       a mutant that is no longer detected; deletions and newly detected mutants\n"
+         "       are reported as information, not as a failure")
 REWRITE = "mutation-ratchet.py update <mutations.xml> %s"
 HEADER = (
     "# The detected mutants of the last accepted PIT run, one per line:\n"
@@ -82,7 +85,7 @@ def load_baseline(path):
     return Counter(line for line in lines if line and not line.startswith("#"))
 
 
-def check(report, path):
+def check(report, path, strictness="strict"):
     every, detected = load_report(report)
     baseline = load_baseline(path)
     name = os.path.basename(path)
@@ -101,7 +104,14 @@ def check(report, path):
     if not (lost or gone or new):
         print("ratchet: the detected mutants of the report are the lines of %s" % name)
         return 0
-    print("ratchet: %d no longer detected, %d gone from the report, %d new and detected" % (len(lost), len(gone), len(new)))
+    regression = bool(lost)
+    if strictness == "lenient" and not regression:
+        print("ratchet: the detected mutants of the report are the lines of %s" % name)
+        return 0
+    if strictness == "lenient":
+        print("ratchet: %d regression(s) (no longer detected), %d deletion(s) (gone from the report), %d new(s) (detected, not in the file)" % (len(lost), len(gone), len(new)))
+    else:
+        print("ratchet: %d no longer detected, %d gone from the report, %d new and detected" % (len(lost), len(gone), len(new)))
     print("ratchet: if this is the intended state, rewrite the file and commit it: %s" % (REWRITE % path))
     return 1
 
@@ -109,16 +119,29 @@ def check(report, path):
 def update(report, path):
     _, detected = load_report(report)
     lines = sorted(detected.elements())
+    by_class = {}
+    for line in lines:
+        class_name = line.split(" | ", 1)[0]
+        by_class.setdefault(class_name, []).append(line)
     try:
         # a line feed after every line on every platform, as the Java library writes it (#25)
         with open(path, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(HEADER + "".join(line + "\n" for line in lines))
+            handle.write(HEADER)
+            for class_name in sorted(by_class):
+                handle.write("# " + class_name + "\n")
+                for line in by_class[class_name]:
+                    handle.write(line + "\n")
     except OSError as error:
         stop("cannot write the baseline file %s: %s" % (path, error))
     print("%s: written with %d detected mutants" % (os.path.basename(path), len(lines)))
     return 0
 
 
-if len(sys.argv) != 4 or sys.argv[1] not in ("check", "update"):
+if len(sys.argv) < 4 or len(sys.argv) > 5 or sys.argv[1] not in ("check", "update"):
     stop(USAGE)
-sys.exit({"check": check, "update": update}[sys.argv[1]](sys.argv[2], sys.argv[3]))
+strictness = sys.argv[4] if len(sys.argv) == 5 else "strict"
+if strictness not in ("strict", "lenient"):
+    stop(USAGE)
+if sys.argv[1] == "check":
+    sys.exit(check(sys.argv[2], sys.argv[3], strictness))
+sys.exit(update(sys.argv[2], sys.argv[3]))
