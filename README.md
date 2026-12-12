@@ -420,14 +420,16 @@ classpath. The master step follows when it is green: that commit gets the tag `v
 CHANGELOG entry as its notes. By the rules of the project, tags are never moved or deleted; no setting of the
 repository prevents it.
 
-The library and the two plugins are published from that tag by the workflow Publish. It is started by hand, one target
-per run, and each run waits for the maintainer's approval. `validate-gradle-plugin` comes first, by convention: the
-Gradle Plugin Portal validates the Gradle plugin and nothing is uploaded, so that nothing is published while the Portal
-would refuse it. No target checks that the validation ran.
+The library and the two plugins are published from that tag by the workflow Publish. Pushing a release tag `v*`
+starts `validate-gradle-plugin` and `release-maven-central` automatically, each run waits for the maintainer's
+approval in the `publishing` environment. `validate-gradle-plugin` comes first: the Gradle Plugin Portal validates
+the Gradle plugin and nothing is uploaded, so that nothing is published while the Portal would refuse it. No target
+checks that the validation ran.
 `release-maven-central` then uploads the library and the Maven plugin as one deployment to the Central Portal, where
-the maintainer releases it, and `release-gradle-plugin-portal` publishes the Gradle plugin to the Gradle Plugin
-Portal. A change to that workflow is to be run once with the target `snapshot` on `develop` before a tag depends on it;
-nothing enforces that.
+the maintainer releases it by hand. Only after that release does `release-gradle-plugin-portal` publish the Gradle
+plugin to the Gradle Plugin Portal — it is started by hand (`workflow_dispatch`, target `release-gradle-plugin-portal`)
+and checks that Maven Central serves the version first. A change to that workflow is to be run once with the target
+`snapshot` on `develop` before a tag depends on it; nothing enforces that.
 
 After a release tag is pushed, the workflow Reproducible build runs automatically for its tag. It builds the tag
 twice, the second time in another language, time zone, umask and directory, and compares the two builds; for a
