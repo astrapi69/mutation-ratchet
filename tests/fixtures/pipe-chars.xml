@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mutations partial="true">
+<mutation detected='true' status='KILLED' numberOfTestsRun='1'><sourceFile>Example.java</sourceFile><mutatedClass>org.example.Twice</mutatedClass><mutatedMethod>limit</mutatedMethod><methodDescription>(I)Z</methodDescription><lineNumber>7</lineNumber><mutator>org.pitest.mutationtest.engine.gregor.mutators.NegateConditionalsMutator</mutator><indexes><index>5</index></indexes><blocks><block>0</block></blocks><killingTest/><description>pipe | in description</description></mutation>
+<mutation detected='true' status='KILLED' numberOfTestsRun='1'><sourceFile>Example.java</sourceFile><mutatedClass>org.example.Twice</mutatedClass><mutatedMethod>limit</mutatedMethod><methodDescription>(I)Z</methodDescription><lineNumber>9</lineNumber><mutator>org.pitest.mutationtest.engine.gregor.mutators.NegateConditionalsMutator</mutator><indexes><index>5</index></indexes><blocks><block>0</block></blocks><killingTest/><description>special &amp; &lt; &gt; symbols</description></mutation>
+</mutations>

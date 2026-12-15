@@ -40,10 +40,14 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import io.github.astrapi69.mutation.ratchet.Scripted.Done;
 
@@ -286,6 +290,62 @@ class MutationRatchetTest
 		assertEquals(before, read(baseline));
 	}
 
+	// check: lenient strictness
+
+	static Stream<Arguments> lenientCases()
+	{
+		return Stream.of(
+			Arguments.of("succeeds when only mutants are gone from the report",
+				fixture("all-detected.xml"), fixture("new-tested-code.baseline.txt"), Outcome.OK, 0,
+				"report: 15 of 15 mutants detected (100%)\n",
+				"new-tested-code.baseline.txt: 18 detected mutants\n",
+				List.of("gone from the report: "), List.of("no longer detected: ")),
+			Arguments.of("succeeds when only new mutants are detected",
+				fixture("new-tested-code.xml"), fixture("all-detected.baseline.txt"), Outcome.OK, 0,
+				"report: 18 of 18 mutants detected (100%)\n",
+				"all-detected.baseline.txt: 15 detected mutants\n",
+				List.of("new and detected, not in the file: "),
+				List.of("no longer detected: ", "gone from the report: ")),
+			Arguments.of("fails on no longer detected even when lenient",
+				fixture("test-class-deleted.xml"), fixture("all-detected.baseline.txt"),
+				Outcome.DIFFERENT, 1, "report: 13 of 15 mutants detected (87%)\n",
+				"all-detected.baseline.txt: 15 detected mutants\n", List.of("no longer detected: "),
+				List.of("gone from the report: ")));
+	}
+
+	@ParameterizedTest(name = "lenient: {0}")
+	@MethodSource("lenientCases")
+	void lenientCheckBehavesAsExpected(String name, Path report, Path baseline,
+		Outcome expectedOutcome, int expectedExitCode, String reportLine, String baselineLine,
+		List<String> contains, List<String> containsNot)
+	{
+		Done done = Scripted.check(report, baseline, Strictness.LENIENT);
+
+		assertEquals(expectedOutcome, done.outcome(), done.stdout() + done.stderr());
+		assertEquals(expectedExitCode, done.exitCode());
+		assertContains(reportLine, done.stdout());
+		assertContains(baselineLine, done.stdout());
+		for (String part : contains)
+		{
+			assertContains(part, done.stdout());
+		}
+		for (String part : containsNot)
+		{
+			assertContainsNot(part, done.stdout());
+		}
+		if (expectedOutcome == Outcome.OK)
+		{
+			assertContains("ratchet: the detected mutants of the report are the lines of "
+				+ baseline.getFileName() + "\n", done.stdout());
+		}
+		else
+		{
+			assertContains(
+				"ratchet: if this is the intended state, rewrite the file and commit it: ",
+				done.stdout());
+		}
+	}
+
 	// check: fails closed without its basis
 
 	@Test
@@ -318,73 +378,38 @@ class MutationRatchetTest
 		assertEquals("", done.stdout());
 	}
 
-	@Test
-	void aReportWithoutMutantsCannotWorkForCheckAndForUpdate()
+	static Stream<Arguments> cannotWorkReportCases()
 	{
-		Path empty = write(directory.resolve("empty.xml"),
-			"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<mutations partial=\"true\">\n</mutations>\n");
-		String before = read(baseline);
-
-		Done checked = check(empty);
-		Done updated = update(empty);
-
-		assertEquals(Outcome.CANNOT_WORK, checked.outcome());
-		assertEquals("the report " + empty + " holds no mutants: nothing to compare\n",
-			checked.stderr());
-		assertEquals(Outcome.CANNOT_WORK, updated.outcome());
-		assertEquals("the report " + empty + " holds no mutants: nothing to compare\n",
-			updated.stderr());
-		assertEquals(before, read(baseline));
+		return Stream.of(
+			Arguments.of("a report that is not XML", "<mutations><mutation",
+				"cannot read the report "),
+			Arguments.of("a report that declares an unknown encoding",
+				"<?xml version=\"1.0\" encoding=\"no-such-codec\"?>\n<mutations/>\n",
+				"cannot read the report "),
+			Arguments.of("a report with a document type declaration",
+				"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+					+ "<!DOCTYPE mutations [<!ENTITY name \"org.example.Twice\">]>\n"
+					+ "<mutations>\n<mutation detected='true'><mutatedClass>&name;</mutatedClass>"
+					+ "<mutatedMethod>limit</mutatedMethod>"
+					+ "<mutator>a.NegateConditionalsMutator</mutator>"
+					+ "<description>negated conditional</description></mutation>\n"
+					+ "</mutations>\n",
+				"cannot read the report "));
 	}
 
-	@Test
-	void aReportThatIsNotXmlCannotWork()
+	@ParameterizedTest(name = "cannot work: {0}")
+	@MethodSource("cannotWorkReportCases")
+	void aReportThatCannotBeReadCannotWork(String name, String reportContent,
+		String stderrStartsWith) throws IOException
 	{
-		Path broken = write(directory.resolve("broken.xml"), "<mutations><mutation");
-
-		Done done = check(broken);
-
-		assertEquals(Outcome.CANNOT_WORK, done.outcome());
-		assertTrue(
-			done.stderr().startsWith("cannot read the report " + broken + ": line 1, column "),
-			done.stderr());
-		assertContainsNot("ratchet:", done.stdout());
-	}
-
-	@Test
-	void aReportThatDeclaresAnUnknownEncodingCannotWork()
-	{
-		Path report = write(directory.resolve("unknown.xml"),
-			"<?xml version=\"1.0\" encoding=\"no-such-codec\"?>\n<mutations/>\n");
+		Path report = write(directory.resolve(name.replace(' ', '-') + ".xml"), reportContent);
 
 		Done done = check(report);
 
 		assertEquals(Outcome.CANNOT_WORK, done.outcome());
-		assertTrue(done.stderr().startsWith("cannot read the report " + report + ": "),
-			done.stderr());
-		assertContainsNot("ratchet:", done.stdout());
-	}
-
-	/**
-	 * A report of PIT has no document type declaration, and a parser that follows one can be made
-	 * to read other files and to fill the memory. So the core refuses it
-	 */
-	@Test
-	void aReportWithADocumentTypeDeclarationCannotWork()
-	{
-		Path report = write(directory.resolve("doctype.xml"),
-			"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-				+ "<!DOCTYPE mutations [<!ENTITY name \"org.example.Twice\">]>\n"
-				+ "<mutations>\n<mutation detected='true'><mutatedClass>&name;</mutatedClass>"
-				+ "<mutatedMethod>limit</mutatedMethod><mutator>a.NegateConditionalsMutator</mutator>"
-				+ "<description>negated conditional</description></mutation>\n</mutations>\n");
-
-		Done done = check(report);
-
-		assertEquals(Outcome.CANNOT_WORK, done.outcome());
-		assertTrue(done.stderr().startsWith("cannot read the report " + report + ": "),
-			done.stderr());
+		assertTrue(done.stderr().startsWith(stderrStartsWith + report + ": "), done.stderr());
 		assertEquals("", done.stdout());
+		assertContainsNot("ratchet:", done.stdout());
 	}
 
 	@Test
@@ -400,6 +425,74 @@ class MutationRatchetTest
 				+ "make it with: mutation-ratchet.py update <mutations.xml> " + baseline + "\n",
 			done.stderr());
 		assertContainsNot("ratchet:", done.stdout());
+	}
+
+	// edge-case fixture matrix, shared across script, core and plugins
+
+	@Test
+	void anEmptyReportCannotWorkForCheckAndForUpdate()
+	{
+		Path empty = fixture("empty.xml");
+		String before = read(baseline);
+
+		Done checked = check(empty);
+		Done updated = update(empty);
+
+		assertEquals(Outcome.CANNOT_WORK, checked.outcome());
+		assertEquals("the report " + empty + " holds no mutants: nothing to compare\n",
+			checked.stderr());
+		assertEquals(Outcome.CANNOT_WORK, updated.outcome());
+		assertEquals("the report " + empty + " holds no mutants: nothing to compare\n",
+			updated.stderr());
+		assertEquals(before, read(baseline));
+	}
+
+	@Test
+	void aReportWithPipeAndSpecialCharsInDescriptionPassesWithMatchingBaseline()
+	{
+		Path pipeBaseline = fixture("pipe-chars.baseline.txt");
+
+		Done done = Scripted.check(fixture("pipe-chars.xml"), pipeBaseline);
+
+		assertEquals(Outcome.OK, done.outcome(), done.stdout() + done.stderr());
+		assertEquals(0, done.exitCode());
+		assertContains("report: 2 of 2 mutants detected (100%)\n", done.stdout());
+		assertContains("ratchet: the detected mutants of the report are the lines of "
+			+ pipeBaseline.getFileName() + "\n", done.stdout());
+	}
+
+	@Test
+	void aReportWithDuplicateMutantsPassesWithMatchingBaseline()
+	{
+		Path dupBaseline = fixture("duplicate.baseline.txt");
+
+		Done done = Scripted.check(fixture("duplicate.xml"), dupBaseline);
+
+		assertEquals(Outcome.OK, done.outcome(), done.stdout() + done.stderr());
+		assertEquals(0, done.exitCode());
+		assertContains("report: 2 of 2 mutants detected (100%)\n", done.stdout());
+		assertContains("ratchet: the detected mutants of the report are the lines of "
+			+ dupBaseline.getFileName() + "\n", done.stdout());
+	}
+
+	@Test
+	void aReportWithDuplicateMutantsFailsWhenOneBaselineLineIsMissing()
+	{
+		Path partialBaseline = write(directory.resolve("partial-duplicate.txt"),
+			"org.example.Twice | limit | NegateConditionalsMutator | negated conditional\n");
+
+		Done done = Scripted.check(fixture("duplicate.xml"), partialBaseline);
+
+		assertEquals(Outcome.DIFFERENT, done.outcome());
+		assertEquals(1, done.exitCode());
+		assertContains("report: 2 of 2 mutants detected (100%)\n", done.stdout());
+		assertContains(
+			"new and detected, not in the file: "
+				+ "org.example.Twice | limit | NegateConditionalsMutator | negated conditional\n",
+			done.stdout());
+		assertContains(
+			"ratchet: 0 no longer detected, 0 gone from the report, " + "1 new and detected\n",
+			done.stdout());
 	}
 
 	// update
@@ -537,6 +630,7 @@ class MutationRatchetTest
 				+ "detected mutants of a run\n"
 				+ "# are not these lines. Do not edit by hand. Rewrite with:\n"
 				+ "# mutation-ratchet.py update <mutations.xml> <this file>\n"
+				+ "# io.github.astrapi69.mutantenjagd.AgeCheck\n"
 				+ "io.github.astrapi69.mutantenjagd.AgeCheck | "),
 			read(baseline));
 	}

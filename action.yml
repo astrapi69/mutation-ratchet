@@ -28,6 +28,13 @@ inputs:
       to accept a new state or to make the first file. Empty for no upload.
     required: false
     default: mutation-baseline
+  strictness:
+    description: >-
+      How strictly check treats differences: strict (the default) fails on every difference;
+      lenient fails only on a mutant that is no longer detected, and reports deletions and
+      newly detected mutants as information.
+    required: false
+    default: strict
 
 outputs:
   exit-code:
@@ -49,9 +56,10 @@ runs:
         MODE: ${{ inputs.mode }}
         REPORT: ${{ inputs.report }}
         BASELINE: ${{ inputs.baseline }}
+        STRICTNESS: ${{ inputs.strictness }}
       run: |
         set +e
-        python3 -I "${GITHUB_ACTION_PATH}/mutation-ratchet.py" "${MODE}" "${REPORT}" "${BASELINE}"
+        python3 -I "${GITHUB_ACTION_PATH}/mutation-ratchet.py" "${MODE}" "${REPORT}" "${BASELINE}" "${STRICTNESS}"
         code=$?
         echo "exit-code=${code}" >> "${GITHUB_OUTPUT}"
 

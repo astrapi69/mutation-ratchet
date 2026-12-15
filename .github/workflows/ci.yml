@@ -43,9 +43,15 @@ jobs:
         run: python -m unittest discover -s tests -v
 
   # The Java side (#2): the Gradle build of the core and the plugins, with its tests and its
-  # formatting check. setup-gradle also validates the checksum of the wrapper jar.
+  # formatting check, on every supported operating system. setup-gradle also validates the
+  # checksum of the wrapper jar. Baseline files written on Windows and on Linux are byte-identical
+  # (line feed on every platform), so a baseline from one runner passes the check on another.
   gradle:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,27 +63,28 @@ jobs:
           java-version: '25'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        # v5.0.2, not v6: from v6 the action bundles a proprietary caching component (the maintainer's decision F2, 2026-11-20).
+        # v5.0.2 lies in the range of GHSA-chpw-2mqm-95cc (fixed in 6.4.1), which affects only the two-workflow
+        # download-and-submit setup; this workflow submits no dependency graph. Do not add download-and-submit.
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
 
       # --warning-mode all: the log names each use of a deprecated Gradle feature, where Gradle
       # otherwise only says that there was one
       - name: Build, test and check the formatting
         run: ./gradlew build --warning-mode all
 
-      # The rehearsal of a publication, without a secret and without an upload (#2). The build can
-      # send its modules to Maven Central and to the Gradle Plugin Portal, and gradle/uploads.gradle
-      # says when it may. Whether those rules still stand on the tasks that send is nothing a test
-      # of the build shows: the first draft had them on tasks that only depend on the sending
-      # ones, the upload would have run before the rule, and the build was green. So every task
-      # that sends is called here against each rule, and has to end with the sentence of that
-      # rule. No step holds a token, so a call that passes the rules stops where the plugin for
-      # Maven Central finds none.
+      # The rehearsal of a publication, without a secret and without an upload (#2). Runs on Linux
+      # only: it calls unzip and gpg, which the Windows and macOS runners do not provide in the same
+      # shape, and it builds the deployment that Maven Central and the Gradle Plugin Portal serve,
+      # which is the same artifact whatever operating system built it.
       - name: Rehearsal, the deployment for Maven Central is built
+        if: matrix.os == 'ubuntu-latest'
         run: |
           ./gradlew nmcpZipAggregation --warning-mode all
           unzip -l build/nmcp/zip/aggregation.zip
 
       - name: Rehearsal without a key, an upload outside its rules is refused, each for its reason
+        if: matrix.os == 'ubuntu-latest'
         run: |
           set -uo pipefail
           refused() {
@@ -113,6 +120,7 @@ jobs:
       # The key is made in this step, lives one day and stays in it: nothing of it goes through
       # the environment file of the job, whose values the head of every later step prints
       - name: Rehearsal with a key made for this run, everything is signed and a release leaves only from its tag
+        if: matrix.os == 'ubuntu-latest'
         run: |
           set -euo pipefail
           GNUPGHOME="$(mktemp -d)"
@@ -170,6 +178,22 @@ jobs:
           refused "${tag}" env GITHUB_REF=refs/heads/rehearsal ./gradlew publishAggregationToCentralPortal -PprojectVersion=0.0.0 || failed=1
           refused "${tag}" env GITHUB_REF=refs/heads/rehearsal ./gradlew :mutation-ratchet-gradle-plugin:publishPlugins -PprojectVersion=0.0.0 || failed=1
           exit "${failed}"
+
+  # Since the gradle job runs on three platforms, its checks are named "gradle (<os>)".
+  # The protection of main requires a check named "gradle"; this job reports it, green
+  # only when the build passed on every platform.
+  gradle-all-platforms:
+    name: gradle
+    needs: gradle
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: The gradle job passed on every platform
+        env:
+          RESULT: ${{ needs.gradle.result }}
+        run: |
+          echo "gradle on ubuntu-latest, windows-latest and macos-latest: ${RESULT}"
+          test "${RESULT}" = success
 
   # The action as a workflow uses it, against the fixtures of the script's tests.
   action:

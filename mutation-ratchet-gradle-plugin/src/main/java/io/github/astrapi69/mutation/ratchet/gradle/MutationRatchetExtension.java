@@ -25,10 +25,14 @@
 package io.github.astrapi69.mutation.ratchet.gradle;
 
 import org.gradle.api.file.RegularFileProperty;
+import org.gradle.api.provider.Property;
+
+import io.github.astrapi69.mutation.ratchet.Strictness;
 
 /**
  * What a build script sets for the ratchet, as {@code mutationRatchet { ... }}: where PIT's report
- * is and where the baseline file is. Both tasks of the plugin take their places from here
+ * is, where the baseline file is, and how strictly a check treats differences. Both tasks of the
+ * plugin take their places from here
  */
 public abstract class MutationRatchetExtension
 {
@@ -54,4 +58,14 @@ public abstract class MutationRatchetExtension
 	 * @return the place of the baseline file
 	 */
 	public abstract RegularFileProperty getBaseline();
+
+	/**
+	 * How strictly a check treats the difference between the report and the baseline file:
+	 * {@link Strictness#STRICT} (the default) fails on every difference; {@link Strictness#LENIENT}
+	 * fails only on a mutant that is no longer detected, and reports deletions and newly detected
+	 * mutants as information.
+	 *
+	 * @return the strictness of the check
+	 */
+	public abstract Property<Strictness> getStrictness();
 }

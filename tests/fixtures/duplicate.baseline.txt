@@ -1,0 +1,3 @@
+# Baseline for duplicate.xml: the same mutant twice
+org.example.Twice | limit | NegateConditionalsMutator | negated conditional
+org.example.Twice | limit | NegateConditionalsMutator | negated conditional
