@@ -294,30 +294,35 @@ class MutationRatchetTest
 
 	static Stream<Arguments> lenientCases()
 	{
-		return Stream.of(
-			Arguments.of("succeeds when only mutants are gone from the report",
-				fixture("all-detected.xml"), fixture("new-tested-code.baseline.txt"), Outcome.OK, 0,
-				"report: 15 of 15 mutants detected (100%)\n",
-				"new-tested-code.baseline.txt: 18 detected mutants\n",
-				List.of("gone from the report: "), List.of("no longer detected: ")),
+		return Stream.of(Arguments.of("succeeds when only mutants are gone from the report",
+			fixture("all-detected.xml"), fixture("new-tested-code.baseline.txt"), Outcome.OK, 0,
+			"report: 15 of 15 mutants detected (100%)\n",
+			"new-tested-code.baseline.txt: 18 detected mutants\n",
+			List.of("gone from the report: "), List.of("no longer detected: "),
+			"ratchet: lenient: 0 no longer detected, 3 gone from the report, 0 new and detected;"
+				+ " only no longer detected fails the check\n"),
 			Arguments.of("succeeds when only new mutants are detected",
 				fixture("new-tested-code.xml"), fixture("all-detected.baseline.txt"), Outcome.OK, 0,
 				"report: 18 of 18 mutants detected (100%)\n",
 				"all-detected.baseline.txt: 15 detected mutants\n",
 				List.of("new and detected, not in the file: "),
-				List.of("no longer detected: ", "gone from the report: ")),
+				List.of("no longer detected: ", "gone from the report: "),
+				"ratchet: lenient: 0 no longer detected, 0 gone from the report, 3 new and detected;"
+					+ " only no longer detected fails the check\n"),
 			Arguments.of("fails on no longer detected even when lenient",
 				fixture("test-class-deleted.xml"), fixture("all-detected.baseline.txt"),
 				Outcome.DIFFERENT, 1, "report: 13 of 15 mutants detected (87%)\n",
 				"all-detected.baseline.txt: 15 detected mutants\n", List.of("no longer detected: "),
-				List.of("gone from the report: ")));
+				List.of("gone from the report: "),
+				"ratchet: lenient: 2 no longer detected, 0 gone from the report, 0 new and detected;"
+					+ " only no longer detected fails the check\n"));
 	}
 
 	@ParameterizedTest(name = "lenient: {0}")
 	@MethodSource("lenientCases")
 	void lenientCheckBehavesAsExpected(String name, Path report, Path baseline,
 		Outcome expectedOutcome, int expectedExitCode, String reportLine, String baselineLine,
-		List<String> contains, List<String> containsNot)
+		List<String> contains, List<String> containsNot, String summary)
 	{
 		Done done = Scripted.check(report, baseline, Strictness.LENIENT);
 
@@ -333,17 +338,12 @@ class MutationRatchetTest
 		{
 			assertContainsNot(part, done.stdout());
 		}
-		if (expectedOutcome == Outcome.OK)
-		{
-			assertContains("ratchet: the detected mutants of the report are the lines of "
-				+ baseline.getFileName() + "\n", done.stdout());
-		}
-		else
-		{
-			assertContains(
-				"ratchet: if this is the intended state, rewrite the file and commit it: ",
-				done.stdout());
-		}
+		// every case has differences, which stand just above the summary: it must not say there
+		// are none, whether the check fails or not
+		assertContainsNot("are the lines of", done.stdout());
+		assertContains(summary, done.stdout());
+		assertContains("ratchet: if this is the intended state, rewrite the file and commit it: ",
+			done.stdout());
 	}
 
 	// check: fails closed without its basis
@@ -493,6 +493,49 @@ class MutationRatchetTest
 		assertContains(
 			"ratchet: 0 no longer detected, 0 gone from the report, " + "1 new and detected\n",
 			done.stdout());
+	}
+
+	// check: lambdas that javac numbered anew (#77)
+
+	static final String LAMBDA_HINT = "ratchet: %d new and detected differ from a line of the file "
+		+ "only in a lambda's number; javac renumbers lambdas when one is inserted or removed "
+		+ "before others, or when javac moves from 23 to 24; see which lambdas were renamed before "
+		+ "you rewrite the file\n";
+
+	@Test
+	void aCheckSaysHowManyNewLinesDifferFromALineOfTheFileOnlyInALambdasNumber()
+	{
+		Done done = Scripted.check(fixture("lambda-renamed.xml"),
+			fixture("lambda-renamed.baseline.txt"));
+
+		assertEquals(Outcome.DIFFERENT, done.outcome());
+		assertContains(
+			"ratchet: 0 no longer detected, 2 gone from the report, 3 new and detected\n"
+				+ LAMBDA_HINT.formatted(2)
+				+ "ratchet: if this is the intended state, rewrite the file and commit it: ",
+			done.stdout());
+	}
+
+	@Test
+	void aLenientCheckSaysItTooAndStillPasses()
+	{
+		Done done = Scripted.check(fixture("lambda-renamed.xml"),
+			fixture("lambda-renamed.baseline.txt"), Strictness.LENIENT);
+
+		assertEquals(Outcome.OK, done.outcome(), done.stdout() + done.stderr());
+		assertContains("ratchet: lenient: 0 no longer detected, 2 gone from the report, "
+			+ "3 new and detected; only no longer detected fails the check\n"
+			+ LAMBDA_HINT.formatted(2), done.stdout());
+	}
+
+	@Test
+	void aCheckSaysNothingOfLambdasWhenNoLineDiffersOnlyInALambdasNumber()
+	{
+		Done done = Scripted.check(fixture("new-tested-code.xml"),
+			fixture("all-detected.baseline.txt"));
+
+		assertEquals(Outcome.DIFFERENT, done.outcome());
+		assertFalse(done.stdout().contains("a lambda's number"), done.stdout());
 	}
 
 	// update

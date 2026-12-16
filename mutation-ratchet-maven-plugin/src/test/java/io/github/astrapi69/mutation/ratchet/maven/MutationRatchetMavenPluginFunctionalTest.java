@@ -385,6 +385,28 @@ class MutationRatchetMavenPluginFunctionalTest
 			checked.output());
 	}
 
+	@ParameterizedTest(name = "Maven {0}")
+	@MethodSource("mavenVersions")
+	void aFailedCheckSaysWhenNewLinesDifferFromLinesOfTheFileOnlyInALambdasNumber(
+		String mavenVersion)
+	{
+		write("pom.xml", pom(plugin("""
+			    <configuration>
+			      <report>lambda/mutations.xml</report>
+			      <baseline>config/ratchet/lambda-baseline.txt</baseline>
+			    </configuration>
+			""")));
+		place("lambda-renamed.xml", "lambda/mutations.xml");
+		mkdirs("config/ratchet");
+		place("lambda-renamed.baseline.txt", "config/ratchet/lambda-baseline.txt");
+
+		Build checked = maven(mavenVersion, "mutation-ratchet:check");
+
+		assertEquals(1, checked.exitCode(), checked.output());
+		assertContains("ratchet: 2 new and detected differ from a line of the file only in a "
+			+ "lambda's number; ", checked.output());
+	}
+
 	// where the report and the file are
 
 	@ParameterizedTest(name = "Maven {0}")
@@ -433,6 +455,55 @@ class MutationRatchetMavenPluginFunctionalTest
 		assertContains(
 			"ratchet: the detected mutants of the report are the lines of detected-mutants.txt",
 			checked.output());
+	}
+
+	// strictness
+
+	@ParameterizedTest(name = "Maven {0}")
+	@MethodSource("mavenVersions")
+	void strictByDefaultFailsWhenNewDetectedMutantsAreNotInTheFile(String mavenVersion)
+	{
+		place("new-tested-code.xml", REPORT);
+		place("all-detected.baseline.txt", BASELINE);
+
+		Build build = maven(mavenVersion, "mutation-ratchet:check");
+
+		assertEquals(1, build.exitCode(), build.output());
+		assertContains("new and detected", build.output());
+		assertContains("BUILD FAILURE", build.output());
+	}
+
+	@ParameterizedTest(name = "Maven {0}")
+	@MethodSource("mavenVersions")
+	void lenientOnTheCommandLinePassesWithNewDetectedMutants(String mavenVersion)
+	{
+		place("new-tested-code.xml", REPORT);
+		place("all-detected.baseline.txt", BASELINE);
+
+		Build build = maven(mavenVersion, "mutation-ratchet:check",
+			"-DmutationRatchet.strictness=lenient");
+
+		assertEquals(0, build.exitCode(), build.output());
+		assertContains("ratchet: lenient: 0 no longer detected, 0 gone from the report",
+			build.output());
+	}
+
+	@ParameterizedTest(name = "Maven {0}")
+	@MethodSource("mavenVersions")
+	void lenientInThePomStillFailsWhenAMutantIsNoLongerDetected(String mavenVersion)
+	{
+		write("pom.xml", pom(plugin("""
+			<configuration>
+			  <strictness>lenient</strictness>
+			</configuration>
+			""")));
+		place("test-weakened.xml", REPORT);
+		place("all-detected.baseline.txt", BASELINE);
+
+		Build build = maven(mavenVersion, "mutation-ratchet:check");
+
+		assertEquals(1, build.exitCode(), build.output());
+		assertContains("no longer detected: " + MATH_LINE, build.output());
 	}
 
 	// as part of the build
@@ -547,7 +618,7 @@ class MutationRatchetMavenPluginFunctionalTest
 
 	@ParameterizedTest(name = "Maven {0}")
 	@MethodSource("mavenVersions")
-	void inSeveralModulesOneModuleFailsAndTheOthersStillRun(String mavenVersion)
+	void inSeveralModulesAModuleBeforeTheFailingOneHasRunItsCheck(String mavenVersion)
 	{
 		write("pom.xml", pom("""
 				<modules>
@@ -594,6 +665,69 @@ class MutationRatchetMavenPluginFunctionalTest
 			build.output());
 		assertContains("no longer detected: " + MATH_LINE, build.output());
 		assertContains("BUILD FAILURE", build.output());
+	}
+
+	@ParameterizedTest(name = "Maven {0}")
+	@MethodSource("mavenVersions")
+	void inSeveralModulesMavenStopsAtTheFailingModuleAndSkipsTheOnesAfterIt(String mavenVersion)
+	{
+		failingModuleBeforePassingModule();
+
+		Build build = maven(mavenVersion, "verify");
+
+		assertEquals(1, build.exitCode(), build.output());
+		assertContains("no longer detected: " + MATH_LINE, build.output());
+		assertContains("SKIPPED", build.output());
+		assertFalse(build.output().contains(
+			"ratchet: the detected mutants of the report are the lines of mutation-baseline.txt"),
+			build.output());
+	}
+
+	@ParameterizedTest(name = "Maven {0}")
+	@MethodSource("mavenVersions")
+	void withFailAtEndEveryModuleRunsItsCheckAndTheBuildFailsAtTheEnd(String mavenVersion)
+	{
+		failingModuleBeforePassingModule();
+
+		Build build = maven(mavenVersion, "--fail-at-end", "verify");
+
+		assertEquals(1, build.exitCode(), build.output());
+		assertContains("no longer detected: " + MATH_LINE, build.output());
+		assertContains(
+			"ratchet: the detected mutants of the report are the lines of mutation-baseline.txt",
+			build.output());
+		assertContains("BUILD FAILURE", build.output());
+	}
+
+	/** Two modules in reactor order: lib, whose check fails, then app, whose check passes */
+	private void failingModuleBeforePassingModule()
+	{
+		write("pom.xml", pom("""
+				<modules>
+				  <module>lib</module>
+				  <module>app</module>
+				</modules>
+			"""));
+		for (String module : new String[] { "lib", "app" })
+		{
+			write(module + "/pom.xml", """
+				<?xml version="1.0" encoding="UTF-8"?>
+				<project xmlns="http://maven.apache.org/POM/4.0.0">
+				  <modelVersion>4.0.0</modelVersion>
+				  <parent>
+				    <groupId>example</groupId>
+				    <artifactId>consumer</artifactId>
+				    <version>1</version>
+				  </parent>
+				  <artifactId>%s</artifactId>
+				  <packaging>pom</packaging>
+				%s</project>
+				""".formatted(module, plugin(BOUND_TO_THE_BUILD)));
+		}
+		place("test-weakened.xml", "lib/" + REPORT);
+		place("all-detected.baseline.txt", "lib/" + BASELINE);
+		place("all-detected.xml", "app/" + REPORT);
+		place("all-detected.baseline.txt", "app/" + BASELINE);
 	}
 
 	// what the build of this repository publishes

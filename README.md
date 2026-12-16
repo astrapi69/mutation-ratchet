@@ -55,17 +55,17 @@ Three steps to make every change to the detected mutants visible in a pull reque
      run: mvn -B test-compile org.pitest:pitest-maven:mutationCoverage -DoutputFormats=HTML,XML
 
    - name: Mutation ratchet
-     uses: astrapi69/mutation-ratchet@160f1a93bbfe3c6b902c61f2b29e50ae9241e9d7 # v1.1.0
+     uses: astrapi69/mutation-ratchet@3268438a9fc32d1a34a9ac7cbfd99b8d57f298d6 # v1.2.1
      with:
        report: target/pit-reports/mutations.xml
        baseline: mutation-baseline.txt
    ```
 
-   Or with the Maven plugin, the Gradle plugin, or the script — each reads the same baseline file and writes the same
+   Or with the Maven plugin, the Gradle plugin, or the script: each reads the same baseline file and writes the same
    lines.
 
-3. **Update the baseline intentionally.** When `check` finds a difference and it is the intended state — a test was
-   weakened, code was deleted, or new code was added — run `update` and commit the rewritten file:
+3. **Update the baseline intentionally.** When `check` finds a difference and it is the intended state (a test was
+   weakened, code was deleted, or new code was added), run `update` and commit the rewritten file:
 
    ```sh
    mvn mutation-ratchet:update
@@ -80,6 +80,7 @@ Three steps to make every change to the detected mutants visible in a pull reque
 | A test was weakened and no longer kills a mutant | `no longer detected` | Fix the test, or accept the regression and run `update` |
 | Code was deleted and its mutants left the report | `gone from the report` | Accept the deletion and run `update` |
 | New tested code adds mutants | `new and detected` | Accept the new mutants and run `update` |
+| A lambda was inserted or removed before others, or javac moved from JDK 23 to 24 | `gone from the report` and `new and detected` for the same mutants under new `lambda$` names, and `no longer detected` where an old name now belongs to a lambda whose mutant is not detected | See which lambdas were renamed, then run `update`; see [The baseline file](#the-baseline-file) |
 
 With `strictness: lenient`, `check` fails only on `no longer detected`; `gone from the report` and `new and detected`
 are reported as information but do not fail the check. That is useful during legitimate refactorings and deletions.
@@ -101,7 +102,7 @@ the output format XML, then the action:
   run: mvn -B test-compile org.pitest:pitest-maven:mutationCoverage -DoutputFormats=HTML,XML
 
 - name: Mutation ratchet
-  uses: astrapi69/mutation-ratchet@160f1a93bbfe3c6b902c61f2b29e50ae9241e9d7 # v1.1.0
+  uses: astrapi69/mutation-ratchet@3268438a9fc32d1a34a9ac7cbfd99b8d57f298d6 # v1.2.1
   with:
     report: target/pit-reports/mutations.xml
     baseline: mutation-baseline.txt
@@ -142,7 +143,7 @@ From version 1.1.0, on Maven Central. Name the plugin in the POM:
 <plugin>
   <groupId>io.github.astrapi69</groupId>
   <artifactId>mutation-ratchet-maven-plugin</artifactId>
-  <version>1.1.0</version>
+  <version>1.2.1</version>
 </plugin>
 ```
 
@@ -162,7 +163,7 @@ mvn -B mutation-ratchet:check
 | --- | --- | --- |
 | `report` | `mutationRatchet.report` | `${project.build.directory}/pit-reports/mutations.xml` |
 | `baseline` | `mutationRatchet.baseline` | `${project.basedir}/mutation-baseline.txt` |
-| `strictness` | `mutationRatchet.strictness` | `strict` — `strict` fails on every difference; `lenient` fails only on a mutant that is no longer detected |
+| `strictness` | `mutationRatchet.strictness` | `strict` (fails on every difference; `lenient` fails only on a mutant that is no longer detected) |
 
 The default of `report` is where `pitest-maven` 1.30.2 writes it when its `reportsDirectory` is not set and its
 `timestampedReports` is left at false.
@@ -221,7 +222,7 @@ Every module that names the plugin has its own `report` and `baseline`:
 <plugin>
   <groupId>io.github.astrapi69</groupId>
   <artifactId>mutation-ratchet-maven-plugin</artifactId>
-  <version>1.1.0</version>
+  <version>1.2.1</version>
   <configuration>
     <report>target/pit-reports/mutations.xml</report>
     <baseline>mutation-baseline.txt</baseline>
@@ -234,7 +235,7 @@ Every module that names the plugin has its own `report` and `baseline`:
 <plugin>
   <groupId>io.github.astrapi69</groupId>
   <artifactId>mutation-ratchet-maven-plugin</artifactId>
-  <version>1.1.0</version>
+  <version>1.2.1</version>
   <configuration>
     <report>custom-pit/mutations.xml</report>
     <baseline>config/ratchet/detected-mutants.txt</baseline>
@@ -243,7 +244,9 @@ Every module that names the plugin has its own `report` and `baseline`:
 ```
 
 `mvn verify` started at the root runs the check of every module that names the plugin, each against its own files.
-If one module fails, Maven reports that module's failure; the other modules still run their own checks.
+Maven stops at the first module whose check fails and skips the modules after it, as it does for any failure.
+With `mvn --fail-at-end verify` every module that does not depend on a failing one runs its check, and the build
+fails at the end with each failure; Maven skips the modules that depend on a failing one.
 
 ## Usage as a Gradle plugin
 
@@ -255,7 +258,7 @@ place:
 plugins {
     id 'java'
     id 'info.solidsoft.pitest' version '1.19.0'
-    id 'io.github.astrapi69.mutation-ratchet' version '1.1.0'
+    id 'io.github.astrapi69.mutation-ratchet' version '1.2.1'
 }
 
 pitest {
@@ -307,7 +310,7 @@ include 'lib'
 
 app/build.gradle
 plugins {
-    id 'io.github.astrapi69.mutation-ratchet' version '1.1.0'
+    id 'io.github.astrapi69.mutation-ratchet' version '1.2.1'
 }
 mutationRatchet {
     report = layout.projectDirectory.file('pit/mutations.xml')
@@ -316,7 +319,7 @@ mutationRatchet {
 
 lib/build.gradle
 plugins {
-    id 'io.github.astrapi69.mutation-ratchet' version '1.1.0'
+    id 'io.github.astrapi69.mutation-ratchet' version '1.2.1'
 }
 mutationRatchet {
     report = layout.projectDirectory.file('custom-pit/mutations.xml')
@@ -325,7 +328,8 @@ mutationRatchet {
 ```
 
 `./gradlew :app:mutationRatchetCheck :lib:mutationRatchetCheck` runs the check of both subprojects, each against its
-own report and its own baseline file. If one subproject fails, its task fails; the other subproject's task still runs.
+own report and its own baseline file. Gradle stops at the first task that fails and does not start the tasks after
+it; with `--continue` every subproject runs its check, and the build fails at the end.
 
 A subproject that does not apply the plugin is left alone.
 
@@ -356,10 +360,37 @@ One line per detected mutant: `class | method | mutator | description`. The line
 moving up or down does not look like a new mutant; a mutant that occurs twice is two lines. Lines that start with `#` and
 empty lines are ignored.
 
+A mutant inside a lambda carries the name javac gives the lambda's method, `lambda$<method>$<n>`, where `<method>` is
+the enclosing method (`new` in a constructor or an instance initializer, `static` in a static initializer). The name
+stands in the `method` field, and also in the `description` of a mutator whose description names the method, such as
+the return-value mutators. The number `<n>` comes from a counter: javac of JDK 23 and older counts the lambdas of the
+whole class (a nested class counts its own), javac of JDK 24 and newer counts them per enclosing method name. A lambda
+inserted or removed before others therefore renames the later ones, in the whole class or in the methods of that name,
+and a move from javac 23 or older to javac 24 or newer renames lambdas as well. `check` then reports the detected
+mutants of a renamed lambda as `gone from the report` under the old name and as `new and detected` under the new one,
+although their code did not change. Where an old name now belongs to another lambda, the old line is held against that
+lambda's mutants instead: it shows as `no longer detected` when that lambda's mutant with the same mutator and
+description is not detected, which fails a `lenient` check too, and it shows nothing when that mutant is detected, even
+if the renamed lambda's own mutant is no longer detected. See in the report which lambdas were renamed before you run
+`update`, then commit the file; its diff shows the renamed lines.
+
+`check` counts these pairs for you. When new and detected lines differ from lines of the file that are gone or no
+longer detected only in a lambda's number (in the `method` field or in the `description`, in both forms javac writes,
+also `lambda$<method>$<hash>$<n>` for a serializable lambda), it says how many after its counts:
+
+```text
+ratchet: 0 no longer detected, 2 gone from the report, 3 new and detected
+ratchet: 2 new and detected differ from a line of the file only in a lambda's number; javac renumbers lambdas when one is inserted or removed before others, or when javac moves from 23 to 24; see which lambdas were renamed before you rewrite the file
+```
+
+The line changes neither the verdict nor the file: `strict` still fails on every difference, `lenient` still only on
+`no longer detected`. It cannot name a loss that `check` does not print, such as the one above where an old name
+matches a detected mutant of another lambda.
+
 `update` writes the file grouped by class: a comment line naming the class, then the mutants of that class, each sorted
 by `class`, `method`, `mutator` and `description`. Running `update` twice on the same report produces byte-identical
 output, so `update` diffs stay quiet. `check` reads the file as a flat list: comment lines and empty lines are ignored,
-and the order of the lines does not matter. Existing baseline files therefore keep working without any change — an
+and the order of the lines does not matter. Existing baseline files therefore keep working without any change: an
 unsorted legacy file passes `check` against a matching report as long as the detected mutant multiset is unchanged.
 
 ```text
@@ -410,25 +441,26 @@ detected, and the ratchet says nothing about them. That stays the job of a thres
 
 ## Releasing
 
-Work goes into `develop`; `main` takes releases only. A release is two pull requests: one into `develop` that writes
-the version's entry in [CHANGELOG.md](CHANGELOG.md), then one from `develop` into `main`. The workflow Release gate
-runs by `workflow_dispatch` on the merge commit on `main`: a release version whose tag is free, the tests of the script
-on Linux and on Windows, the build with every test and the Javadoc without a cache, the coverage of the tests, the
-class files compiled for Java 11, no snapshot in a configuration of the build or among the Maven and Gradle versions
-the functional tests download, and no milestone, RC, alpha, beta, preview or early-access version on the runtime
-classpath. When it is green, the maintainer pushes the tag `vX.Y.Z` on that commit. By the rules of the project, tags
-are never moved or deleted; no setting of the repository prevents it.
+Work goes into `develop`; `main` takes releases only. A release takes three steps:
 
-The push of the tag starts the workflow Publish, whose one sending job waits for the maintainer's approval in the
-`publishing` environment, once per release. Then it runs on its own, from the tag: the build with its tests; the
-validation of the Gradle plugin by the Gradle Plugin Portal, with nothing uploaded, so that nothing is published while
-the Portal would refuse it; the library and the Maven plugin as one deployment to the Central Portal, which publishes
-it once it is validated; a wait until Maven Central serves them; the Gradle plugin to the Gradle Plugin Portal and a
-wait until the Portal serves it; the workflow Reproducible build on the tag; and a draft GitHub release with the
-CHANGELOG entry as its notes, which the maintainer publishes with the Marketplace box ticked. A release that failed
-half-way is resumed on its tag; every step that sends something out skips what its repository serves already.
-[RELEASING.md](RELEASING.md) has the steps. A change to that workflow is to be run once with the target `snapshot` on
-`develop` before a tag depends on it; nothing enforces that.
+1. The maintainer says go for a version.
+2. The version and its entry in [CHANGELOG.md](CHANGELOG.md) go into `develop`, `develop` goes into `main`, and the
+   merge commit on `main` gets the tag `vX.Y.Z`.
+3. The maintainer publishes the draft GitHub release with the Marketplace box ticked.
+
+Afterwards `develop` moves to the next snapshot version.
+
+The push of the tag starts the workflow Publish, which needs no approval and runs on its own: the Release gate on the
+tag (a release version on its own tag, release versions of the Maven and Gradle versions the functional tests
+download, the tests of the script on Linux and on Windows, the build with every test and the Javadoc without a cache,
+the class files compiled for Java 11, no snapshot in any configuration and no pre-release on the runtime classpath), then
+the validation of the Gradle plugin by the Gradle Plugin Portal, the library and the Maven plugin to Maven Central, the
+Gradle plugin to the Gradle Plugin Portal, the workflow Reproducible build on the tag, and the draft GitHub release
+with the CHANGELOG entry as its notes. Nothing is sent out unless the gate is green. A release that failed half-way is
+resumed on its tag; every step that sends something out skips what its repository serves already. By the rules of the
+project, tags are never moved or deleted; no setting of the repository prevents it. [RELEASING.md](RELEASING.md) has
+the details. A change to the publishing is tried with a snapshot from `develop` before a tag depends on it; the
+snapshot runs the snapshot job only, not the gate and not the release.
 
 Reproducible build builds the tag twice, the second time in another language, time zone, umask and directory, and
 compares the two builds; for a release tag it also compares the first build with what Maven Central and the Gradle
@@ -451,9 +483,11 @@ v1.1.0 is reproducible only in part (run 48812303723, 2026-12-11):
   language of the build (`de_DE.UTF-8` in the second), and the 3 module files, which record the size and checksums of
   those javadoc jars.
 
-Since #38 the build sets the javadoc's language. The two builds of `develop` agree in 16 of 16 files (run
-48812308522, the head of #39 merged into `develop`), so 1.2.1 is the first published release that can be reproducible
-in both environments (1.2.0 was tagged but never published).
+Since #38 the build sets the javadoc's language. v1.2.1 is reproducible in full (the job `reproducible-build` of the
+Publish run 49550297256, 2026-12-15): the two builds agree in 16 of 16 files, and the first build equals what Maven
+Central serves in all 10 files of the core and the Maven plugin, and what the Gradle Plugin Portal serves in the 5
+files of the Gradle plugin. The Portal's own marker POM is compared by the coordinates it declares and declares the
+same. 1.2.0 was tagged but never published.
 
 ## License
 
