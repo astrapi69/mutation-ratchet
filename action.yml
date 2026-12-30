@@ -1,5 +1,5 @@
 name: Mutation ratchet
-description: Fails when the mutants PIT detected are not those of the last accepted run, kept as a file in the repository.
+description: Fails when the mutants PIT or mutmut detected are not those of the last accepted run, a file in the repository.
 author: Asterios Raptis
 branding:
   icon: lock
@@ -9,7 +9,9 @@ inputs:
   report:
     description: >-
       PIT's XML report, mutations.xml (Maven: target/pit-reports/mutations.xml, Gradle:
-      build/reports/pitest/mutations.xml). PIT writes it with the output format XML.
+      build/reports/pitest/mutations.xml). PIT writes it with the output format XML. Or, for a
+      Python project, the folder mutmut works in (mutants). A file is read as the report of PIT,
+      a folder as the folder of mutmut.
     required: true
   baseline:
     description: The file with the detected mutants of the last accepted run.
@@ -24,8 +26,8 @@ inputs:
   artifact-name:
     description: >-
       The artifact for the file: when check finds a difference, the file as this run would
-      write it, and in the mode update the written file, so that nobody has to run PIT locally
-      to accept a new state or to make the first file. Empty for no upload.
+      write it, and in the mode update the written file, so that nobody has to run the mutation
+      tests locally to accept a new state or to make the first file. Empty for no upload.
     required: false
     default: mutation-baseline
   strictness:

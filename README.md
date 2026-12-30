@@ -8,6 +8,10 @@ A ratchet for mutation testing with [PIT](https://pitest.org): a check that fail
 the mutants of the last accepted run. The accepted state is a plain text file in the repository, one line per detected
 mutant, so every change to it shows in the diff of a pull request.
 
+The script and the GitHub Action also read the folder [mutmut](https://github.com/boxed/mutmut) works in, for a Python
+project: see [Usage with mutmut](#usage-with-mutmut). The Maven plugin, the Gradle plugin and the Java library read
+PIT's report only.
+
 ## From the book
 
 This tool grew out of the book [*Mutation Testing in der Praxis: Testqualität messen mit Java und
@@ -114,7 +118,7 @@ With Gradle and the [gradle-pitest-plugin](https://github.com/szpak/gradle-pites
 
 | Input | Default | Meaning |
 | --- | --- | --- |
-| `report` | (required) | PIT's `mutations.xml` |
+| `report` | (required) | PIT's `mutations.xml`, or for a Python project the folder mutmut works in (see [Usage with mutmut](#usage-with-mutmut)) |
 | `baseline` | `mutation-baseline.txt` | the file with the detected mutants of the last accepted run |
 | `mode` | `check` | `check` compares, `update` rewrites the file from the report |
 | `artifact-name` | `mutation-baseline` | the name of the uploaded artifact: when `check` finds a difference, the file as the run would write it; with `update`, the file it wrote. Empty for no upload |
@@ -353,6 +357,150 @@ same file and compare the exit code, the lines printed and the bytes written, so
 other. These tests run on Linux. Three things are the library's own there: the reason it gives after a path it cannot
 read or write, the reports it reads in an encoding the JDK's XML parser knows and the script's does not, and that it
 refuses a report with a document type declaration, which a report of PIT does not have.
+
+## Usage with mutmut
+
+For a Python project the script and the action read the folder [mutmut](https://github.com/boxed/mutmut) works in,
+`mutants` in the project: a folder given as the report is read as that folder, a file as PIT's report. Everything else
+is the same: `check` and `update`, `strict` and `lenient`, the exit codes, the job summary and the artifact of the
+action. The reader is on `develop` and in no release yet (v1.3.0 reads PIT's report only), and it was measured with
+mutmut 3.10.0 only.
+
+mutmut 3.10.0 itself has no command that compares two runs and no threshold, and `mutmut run` ends with exit code 0
+when mutants survive.
+
+```sh
+mutmut run
+python3 mutation-ratchet.py update mutants mutation-baseline.txt
+python3 mutation-ratchet.py check mutants mutation-baseline.txt
+```
+
+`update` writes the first file, which is committed; `check` compares every later run with it. In a workflow:
+
+```yaml
+- name: Mutation testing with mutmut
+  run: mutmut run
+
+- name: Mutation ratchet
+  uses: astrapi69/mutation-ratchet@<the full SHA of a commit of develop that holds the reader>
+  with:
+    report: mutants
+    baseline: mutation-baseline.txt
+```
+
+Or run the action once with `mode: update` and take the first file from the artifact of that run, as for PIT.
+
+### The line of a mutant of mutmut
+
+mutmut writes no report. What a run leaves in its folder is, for every source file, a copy that holds each function
+once as it is and once for every mutant, and beside it a result file (`<source file>.meta`) with the exit code of the
+test run of each mutant. The ratchet reads these two and nothing else of the folder.
+
+The baseline file holds one line per detected mutant: `module | function | the lines the mutant changes => what it
+makes of them`. From the file of the sample project under `tests/fixtures/mutmut`:
+
+```text
+# The detected mutants of the last accepted mutmut run, one per line:
+# module | function | the lines the mutant changes => what it makes of them
+# mutation-ratchet (https://github.com/astrapi69/mutation-ratchet) fails when the detected mutants of a run
+# are not these lines. Do not edit by hand. Rewrite with:
+# mutation-ratchet.py update <mutants folder> <this file>
+# shop.age_check
+shop.age_check | is_adult | return age >= 18 => return age > 18
+shop.age_check | is_adult | return age >= 18 => return age >= 19
+# shop.price_calculator
+shop.price_calculator | PriceCalculator.__init__ | def __init__(self, discount=0.1): => def __init__(self, discount=1.1):
+shop.price_calculator | PriceCalculator.total | if quantity >= 10: => if quantity > 10:
+```
+
+- The lines are those of the function from the first to the last one the mutant changes, each without its indentation
+  and joined by blanks. A mutant that changes the head of a function shows the head, under the name of the function; a
+  method is named with its class.
+- mutmut names a mutant `shop.age_check.x_is_adult__mutmut_2`. That number is not in the line: mutmut numbers the
+  mutants of a function in the order of its code (in the fixtures the mutants 1 to 9 of `total` follow its lines), so a
+  new line in front would give every mutant behind it another number. A line number is not in it either. Code that
+  moves up or down, or is indented anew, keeps its lines.
+- What the line holds is code. When the code a mutant changes is itself edited, a variable renamed in that line for
+  example, its mutants show as `gone from the report` and `new and detected`, as the mutants of a renamed method do
+  with PIT.
+- The same change at two places of one function is the same line twice, and it is counted: two lines in the file.
+
+Comment lines, empty lines and the order of the lines are treated as in a file for PIT, and `update` writes the file
+grouped by module, with the same bytes on every platform.
+
+### Which mutants of mutmut are detected
+
+mutmut reads the state of a mutant from the exit code of its test run. The ratchet reads the codes as mutmut 3.10.0
+does (`status_by_exit_code` in its `stats.py`); a test holds its copy of that table against the table that version
+printed in GitHub Actions (`tests/fixtures/mutmut/status-by-exit-code.json`).
+
+| State in mutmut | Exit code | For the ratchet |
+| --- | --- | --- |
+| killed | 1, 3 | detected |
+| timeout | 36, 24, -24, 152, 255 | detected |
+| caught by type check | 37 | detected |
+| segfault | -11, -9 | detected |
+| survived | 0 | not detected |
+| no tests | 5, 33 | not detected, and counted in a line of its own |
+| skipped | 34 | not detected |
+| suspicious | 35, and every code the table does not hold | not detected |
+| not checked | none | the run is not finished: exit code 2 |
+| check was interrupted by user | 2 | the run is not finished: exit code 2 |
+
+A folder whose run did not check every mutant ends `check` and `update` with 2, and nothing is written: run mutmut
+again.
+
+### Start mutmut from an empty folder
+
+mutmut goes on in its folder from run to run and tests again only what it takes for changed. Two runs of
+`tests/fixtures/mutmut/scenarios.sh` in GitHub Actions (52785852821 and 52790170399, mutmut 3.10.0 on Python 3.14, on
+`ubuntu-latest` and on `windows-latest` with the same exit codes) measured what that does to the ratchet. The sample
+project under `tests/fixtures/mutmut/sample` has 18 mutants, and its tests kill all of them:
+
+| What changed in the project | In the folder mutmut went on in | From an empty folder |
+| --- | --- | --- |
+| A test was weakened | 17 of 18 detected: the mutant shows as `no longer detected` | not run |
+| A test file was deleted | 18 of 18 detected, `check` passes: mutmut keeps its copy of the file in `mutants/tests`, and the tests in it go on killing their 2 mutants | 16 of 18 detected: the 2 mutants have no test and show as `no longer detected` |
+| New tested code was added | 25 of 25 detected: 7 show as `new and detected` | not run |
+| A function was renamed and no test file changed | 13 of 18 detected: the 5 mutants of the function get "no tests" under its new name, in a second run too | 18 of 18 detected |
+
+So start mutmut from an empty folder wherever the result is to count. In CI a fresh checkout has no folder `mutants`,
+as long as no step restores one from a cache; locally, delete the folder before the run whose file you commit.
+
+Both commands say how many of the mutants that are not detected have no test for mutmut, in the log and in the job
+summary: `update` would otherwise leave them out without a word. The output of `check` for the renamed function, in
+the folder mutmut went on in:
+
+```text
+report: 13 of 18 mutants detected (72%)
+report: 5 of the mutants that are not detected have no test (mutmut: no tests)
+mutation-baseline.txt: 18 detected mutants
+gone from the report: shop.price_calculator | PriceCalculator.total | return _rounded(amount) => return _rounded(None)
+gone from the report: shop.price_calculator | _rounded | return round(amount, 2) => return round(2)
+gone from the report: shop.price_calculator | _rounded | return round(amount, 2) => return round(None, 2)
+gone from the report: shop.price_calculator | _rounded | return round(amount, 2) => return round(amount, )
+gone from the report: shop.price_calculator | _rounded | return round(amount, 2) => return round(amount, 3)
+gone from the report: shop.price_calculator | _rounded | return round(amount, 2) => return round(amount, None)
+new and detected, not in the file: shop.price_calculator | PriceCalculator.total | return _to_cents(amount) => return _to_cents(None)
+ratchet: 0 no longer detected, 6 gone from the report, 1 new and detected
+ratchet: if this is the intended state, rewrite the file and commit it: mutation-ratchet.py update <mutants folder> mutation-baseline.txt
+```
+
+A `lenient` check passes this run, since nothing shows as `no longer detected`. The second line is what tells it from
+a function that was removed.
+
+### What the reader for mutmut does not do
+
+- Only mutmut 3.10.0 was measured. The layout of its folder is not an interface mutmut promises, and another version
+  may write another one. What the reader cannot make sense of ends with exit code 2 and the reason: a folder without a
+  result file, a result file without exit codes or with a name mutmut does not give a mutant, a mutant without its
+  function in the copy of the source file.
+- The copies are read with the parser of the Python that runs the script (its module `ast`). A copy that Python cannot
+  parse, as when the project uses newer syntax, ends with 2. The action runs the `python3` of the runner, so set up the
+  Python of the project before it.
+- The Maven plugin, the Gradle plugin and the Java library read PIT's report only.
+- As with PIT, the file holds detected mutants only. New code without a test adds mutants that were never detected,
+  and the ratchet says nothing about them.
 
 ## The baseline file
 
