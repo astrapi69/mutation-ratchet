@@ -236,8 +236,28 @@ jobs:
           baseline: ${{ runner.temp }}/updated-baseline.txt
           artifact-name: updated-baseline
 
-      - name: The four calls had the expected results
+      # The same action on the folder mutmut works in: a folder as the report is read as that of mutmut
+      - name: check passes on the folder of mutmut when its detected mutants are the lines of the file
+        id: mutmut-clean
+        uses: ./
+        with:
+          report: tests/fixtures/mutmut/as-it-is/mutants
+          baseline: tests/fixtures/mutmut/as-it-is.baseline.txt
+
+      - name: check fails on the folder of mutmut when a test is weakened, and uploads the file this run would write
+        id: mutmut-weakened
+        continue-on-error: true
+        uses: ./
+        with:
+          report: tests/fixtures/mutmut/test-weakened/mutants
+          baseline: tests/fixtures/mutmut/as-it-is.baseline.txt
+          artifact-name: mutmut-baseline-after-weakening
+
+      - name: The six calls had the expected results
         env:
+          MUTMUT_CLEAN: ${{ steps.mutmut-clean.outputs.exit-code }}
+          MUTMUT_WEAKENED_OUTCOME: ${{ steps.mutmut-weakened.outcome }}
+          MUTMUT_WEAKENED: ${{ steps.mutmut-weakened.outputs.exit-code }}
           CLEAN: ${{ steps.clean.outputs.exit-code }}
           DELETED_OUTCOME: ${{ steps.deleted.outcome }}
           DELETED: ${{ steps.deleted.outputs.exit-code }}
@@ -254,10 +274,14 @@ jobs:
           test "${NO_REPORT}" = 2
           test "${UPDATED}" = 0
           diff <(grep -v '^#' tests/fixtures/new-tested-code.baseline.txt) <(grep -v '^#' "${UPDATED_FILE}")
-          echo "all four calls as expected"
+          test "${MUTMUT_CLEAN}" = 0
+          test "${MUTMUT_WEAKENED_OUTCOME}" = failure
+          test "${MUTMUT_WEAKENED}" = 1
+          echo "all six calls as expected"
 
   # The artifact of the failed check holds the 13 mutants the run still detects, the one of
-  # update the 18 of the report with new tested code.
+  # update the 18 of the report with new tested code, and the one of the failed check on the
+  # folder of mutmut the 17 mutants that run still detects.
   action-artifact:
     needs: action
     runs-on: ubuntu-latest
@@ -287,3 +311,21 @@ jobs:
           ls -l updated
           test "$(grep -v '^#' updated/updated-baseline.txt | grep -c .)" = 18
           echo "18 detected mutants, as in the report"
+
+      - name: Download the file the failed check on the folder of mutmut uploaded
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mutmut-baseline-after-weakening
+          path: mutmut
+
+      - name: It holds the 17 detected mutants of the run, without the one the weakened test lets live
+        run: |
+          set -euo pipefail
+          ls -l mutmut
+          test "$(grep -v '^#' mutmut/as-it-is.baseline.txt | grep -c .)" = 17
+          # an if, since set -e does not end the step for a command behind "!"
+          if grep -F 'def __init__(self, discount=1.1):' mutmut/as-it-is.baseline.txt; then
+            echo "the file holds the mutant that survives"
+            exit 1
+          fi
+          echo "17 detected mutants, as in the folder"
