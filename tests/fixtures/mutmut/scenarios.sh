@@ -111,5 +111,4 @@ run_mutmut function-renamed-from-an-empty-folder
 keep function-renamed-from-an-empty-folder
 
 # The whole folder of every state, for whoever wants to see what else mutmut leaves
-(cd "${work}" && tar -czf "${out}/work.tar.gz" --exclude='__pycache__' --exclude='.pytest_cache' .)
-ls -l "${out}/work.tar.gz"
+(cd "${out}" && tar -czf work.tar.gz --exclude='__pycache__' --exclude='.pytest_cache' work && ls -l work.tar.gz)
