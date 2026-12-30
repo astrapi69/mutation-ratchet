@@ -1,0 +1,25 @@
+# The detected mutants of the last accepted mutmut run, one per line:
+# module | function | the lines the mutant changes => what it makes of them
+# mutation-ratchet (https://github.com/astrapi69/mutation-ratchet) fails when the detected mutants of a run
+# are not these lines. Do not edit by hand. Rewrite with:
+# mutation-ratchet.py update <mutants folder> <this file>
+# shop.age_check
+shop.age_check | is_adult | return age >= 18 => return age > 18
+shop.age_check | is_adult | return age >= 18 => return age >= 19
+# shop.price_calculator
+shop.price_calculator | PriceCalculator.__init__ | def __init__(self, discount=0.1): => def __init__(self, discount=1.1):
+shop.price_calculator | PriceCalculator.__init__ | self.discount = discount => self.discount = None
+shop.price_calculator | PriceCalculator.total | amount = amount * (1 - self.discount) => amount = None
+shop.price_calculator | PriceCalculator.total | amount = amount * (1 - self.discount) => amount = amount * (1 + self.discount)
+shop.price_calculator | PriceCalculator.total | amount = amount * (1 - self.discount) => amount = amount * (2 - self.discount)
+shop.price_calculator | PriceCalculator.total | amount = amount * (1 - self.discount) => amount = amount / (1 - self.discount)
+shop.price_calculator | PriceCalculator.total | amount = quantity * unit_price => amount = None
+shop.price_calculator | PriceCalculator.total | amount = quantity * unit_price => amount = quantity / unit_price
+shop.price_calculator | PriceCalculator.total | if quantity >= 10: => if quantity > 10:
+shop.price_calculator | PriceCalculator.total | if quantity >= 10: => if quantity >= 11:
+shop.price_calculator | PriceCalculator.total | return _rounded(amount) => return _rounded(None)
+shop.price_calculator | _rounded | return round(amount, 2) => return round(2)
+shop.price_calculator | _rounded | return round(amount, 2) => return round(None, 2)
+shop.price_calculator | _rounded | return round(amount, 2) => return round(amount, )
+shop.price_calculator | _rounded | return round(amount, 2) => return round(amount, 3)
+shop.price_calculator | _rounded | return round(amount, 2) => return round(amount, None)

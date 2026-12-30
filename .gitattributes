@@ -2,3 +2,6 @@
 /gradlew        text eol=lf
 *.bat           text eol=crlf
 *.jar           binary
+# The folders mutmut wrote stay byte for byte as it wrote them: the one from Windows keeps its
+# line ends, and the ones from Linux get none of Windows on a checkout there
+/tests/fixtures/mutmut/*/mutants/** -text
