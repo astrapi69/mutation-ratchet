@@ -4,6 +4,12 @@ The fixtures are PIT's own XML reports of the companion project astrapi69/mutant
 written by its run 46684596430 of the workflow "Chapter 8 experiment" (tag
 chapter-08-measurements): the project as it is, after a test class was deleted, after a
 test was weakened, and after new tested code was added.
+
+The fixtures under mutmut/ are the folders mutmut 3.10.0 left of its runs on the project in
+mutmut/sample, written by run 52785852821 of the workflow CI in this repository (2026-12-30,
+Python 3.14.11, on ubuntu-latest and windows-latest): of each state the copies of the source
+files and their result files, as mutmut wrote them. mutmut/scenarios.sh makes the states. The two
+baseline files beside them are written by hand, from those copies.
 """
 import os
 import subprocess

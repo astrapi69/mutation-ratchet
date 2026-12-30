@@ -2,8 +2,13 @@
 
 Usage: mutation-ratchet.py check <mutations.xml> <baseline file>
        mutation-ratchet.py update <mutations.xml> <baseline file>
+       mutation-ratchet.py check <mutants folder> <baseline file>
+       mutation-ratchet.py update <mutants folder> <baseline file>
 
-The baseline file holds one line per detected mutant of the last accepted run:
+The report is what the mutation testing tool left of its run. A file is read as the XML report of
+PIT (mutations.xml), a folder as the folder mutmut works in (mutants in the project).
+
+The baseline file holds one line per detected mutant of the last accepted run, for PIT:
 class | method | mutator | description. The line number is left out, so that code moving up
 or down does not look like a new mutant. A mutant that occurs twice is two lines. Lines that
 start with # and empty lines are ignored.
@@ -13,7 +18,8 @@ file, and says for every difference what it is: a mutant that is no longer detec
 is gone from the report, or a new detected one the file does not hold yet. It demands
 equality, not only "nothing lost": otherwise new code would never be protected, and a removed
 line in a pull request is what the reviewer sees. check never writes. When new detected lines
-differ from lines of the file only in the number javac gives a lambda, check says how many.
+differ from lines of the file only in the number javac gives a lambda, check says how many. A
+letter the console of the platform cannot show is printed as its number.
 
 update rewrites the file from the report. That is the deliberate act of accepting a new state.
 It writes UTF-8 with a line feed after every line, on every platform.
@@ -26,25 +32,60 @@ short Markdown section to it, the job summary: check its counts and a table of t
 mutants (at most 200 rows, the log holds the rest), update the number of lines it wrote. A
 summary that cannot be written is said on standard error and changes neither the exit code nor
 the log. Without the variable nothing is written.
+
+mutmut writes no report. What a run leaves is its folder: for every source file a copy that
+holds each function once as it is and once for each mutant, and beside it a result file
+(<source file>.meta) with the exit code of the test run of each mutant. The line of a mutant is
+there: module | function | the lines the mutant changes => what it makes of them. Neither the
+number mutmut gives a mutant nor a line number is in it: mutmut numbers the mutants of a function
+as it meets them, so a new line of code renumbers every mutant behind it, and code that moves up
+or down or is indented anew would look like new mutants.
+
+Detected is a mutant of mutmut that was killed, ran into the time limit, failed the type check
+or made the test run crash. Not detected is one that survived, has no test, was skipped or is
+suspicious, which is what mutmut calls every exit code it does not know. The table is that of
+mutmut 3.10.0. The folder of a run that did not check every mutant ends both commands with 2.
+
+mutmut goes on in its folder from run to run, and it gives "no tests" to the mutants of a
+function that was renamed or added while no test file changed; only a run that starts from an
+empty folder finds their tests. update would leave such mutants out without a word, so both
+commands say how many mutants have no test whenever there is one. Accept a state only from a
+run that started from an empty folder.
 """
+import ast
+import json
 import os
 import re
 import sys
 import xml.etree.ElementTree as ET
-from collections import Counter
+from collections import Counter, namedtuple
+from pathlib import Path
 
 USAGE = ("usage: mutation-ratchet.py check|update <mutations.xml> <baseline file>\n"
+         "       mutation-ratchet.py check|update <mutants folder> <baseline file>\n"
+         "       <mutations.xml> is the XML report of PIT, <mutants folder> the folder mutmut works in\n"
          "       [strict|lenient]  strictness of check (default strict): lenient fails only on\n"
          "       a mutant that is no longer detected; deletions and newly detected mutants\n"
          "       are reported as information, not as a failure")
-REWRITE = "mutation-ratchet.py update <mutations.xml> %s"
-HEADER = (
+# What depends on the tool that wrote the report: the call a message names for a rewrite, the head of
+# a written file, and the columns the job summary shows of a line
+Tool = namedtuple("Tool", "rewrite header columns")
+PIT = Tool(
+    "mutation-ratchet.py update <mutations.xml> %s",
     "# The detected mutants of the last accepted PIT run, one per line:\n"
     "# class | method | mutator | description\n"
     "# mutation-ratchet (https://github.com/astrapi69/mutation-ratchet) fails when the detected mutants of a run\n"
     "# are not these lines. Do not edit by hand. Rewrite with:\n"
-    "# mutation-ratchet.py update <mutations.xml> <this file>\n"
-)
+    "# mutation-ratchet.py update <mutations.xml> <this file>\n",
+    ("Class", "Method", "Mutator", "Description"))
+MUTMUT = Tool(
+    "mutation-ratchet.py update <mutants folder> %s",
+    "# The detected mutants of the last accepted mutmut run, one per line:\n"
+    "# module | function | the lines the mutant changes => what it makes of them\n"
+    "# mutation-ratchet (https://github.com/astrapi69/mutation-ratchet) fails when the detected mutants of a run\n"
+    "# are not these lines. Do not edit by hand. Rewrite with:\n"
+    "# mutation-ratchet.py update <mutants folder> <this file>\n",
+    ("Module", "Function", "Mutant"))
 # The number javac gives a lambda's method: lambda$<method>$<n>, and lambda$<method>$<hash>$<n>
 # for a serializable lambda. javac counts it per class (JDK 23 and older) or per enclosing method
 # name (JDK 24 and newer), so a lambda inserted before others renames the later ones (#77).
@@ -54,6 +95,18 @@ LAMBDA_HINT = ("ratchet: %d new and detected differ from a line of the file only
                "moves from 23 to 24; see which lambdas were renamed before you rewrite the file")
 # The rows of the table in the job summary; GitHub takes at most 1 MiB of summary per step (#75)
 SUMMARY_ROWS = 200
+# The name mutmut gives a mutant: <module>.x_<function>__mutmut_<n>, and for a method
+# <module>.x<separator><class><separator><method>__mutmut_<n>. The separator is the letter U+01C1.
+MUTANT = re.compile("(.+)\\.((?:x_|x\u01c1(.+)\u01c1)(.+))__mutmut_[0-9]+")
+# The exit codes of the test run of a mutant, as mutmut 3.10.0 reads them (status_by_exit_code in
+# its stats.py): killed (1, 3), timeout (36, 24, -24, 152, 255), caught by type check (37),
+# segfault (-11, -9)
+DETECTED = frozenset((1, 3, 36, 24, -24, 152, 255, 37, -11, -9))
+# Not checked (no exit code) and check was interrupted by user (2): the run is not finished
+NOT_CHECKED = frozenset((None, 2))
+# No tests (5, 33): not detected, and counted for a sentence of its own
+NO_TESTS = frozenset((5, 33))
+NO_TESTS_NOTE = "%d of the mutants that are not detected have no test (mutmut: no tests)"
 
 
 def stop(message):
@@ -77,11 +130,16 @@ def cell(text):
     return span(text.replace("|", "\\|"))
 
 
-def fields(line):
-    """The four fields of a mutant line, class, method, mutator and description; a pipe in the
-    description stays in it, and a line with fewer fields gets empty ones."""
-    parts = [part.strip() for part in line.split("|", 3)]
-    return parts + [""] * (4 - len(parts))
+def fields(line, count):
+    """The fields of a mutant line, as many as the tool that wrote the report gives a line; a pipe
+    in the last one stays in it, and a line with fewer fields gets empty ones."""
+    parts = [part.strip() for part in line.split("|", count - 1)]
+    return parts + [""] * (count - len(parts))
+
+
+def paragraph(note):
+    """A sentence about the report as a paragraph of the job summary; no sentence is no paragraph."""
+    return note + ".\n\n" if note else ""
 
 
 def summarise(text):
@@ -96,26 +154,27 @@ def summarise(text):
         print("cannot write the job summary %s: %s" % (path, error), file=sys.stderr)
 
 
-def check_summary(strictness, counted, counts, pairs, rows, path):
+def check_summary(tool, strictness, counted, note, counts, pairs, rows, path):
     """The job summary of a check with a difference: rows are (change, line) in the order of the log."""
     lenient = strictness == "lenient"
     text = "### Mutation ratchet: check, %s\n\n%s. %s%s.\n\n" % (
         strictness, counted, counts, "; only no longer detected fails the check" if lenient else "")
+    text += paragraph(note)
     if pairs:
         text += (LAMBDA_HINT % pairs)[len("ratchet: "):] + ".\n\n"
-    text += "| Change | Class | Method | Mutator | Description |\n| --- | --- | --- | --- | --- |\n"
+    text += "| Change | %s |\n|%s\n" % (" | ".join(tool.columns), " --- |" * (len(tool.columns) + 1))
     for change, line in rows[:SUMMARY_ROWS]:
         if lenient and change != "no longer detected":
             change += " (information)"
-        text += "| %s | %s |\n" % (change, " | ".join(cell(field) for field in fields(line)))
+        text += "| %s | %s |\n" % (change, " | ".join(cell(field) for field in fields(line, len(tool.columns))))
     if len(rows) > SUMMARY_ROWS:
         text += "\nand %d more, see the step log.\n" % (len(rows) - SUMMARY_ROWS)
-    text += "\nIf this is the intended state, rewrite the file and commit it: %s.\n\n" % span(REWRITE % path)
+    text += "\nIf this is the intended state, rewrite the file and commit it: %s.\n\n" % span(tool.rewrite % path)
     return text
 
 
 def mutant_line(mutation):
-    """The line of a mutant: class | method | mutator without its package | description.
+    """The line of a mutant of PIT: class | method | mutator without its package | description.
 
     Without white space at its ends, as load_baseline reads a line: an empty first or last field
     would otherwise leave the space of the separator there, and the written line would not be the
@@ -127,9 +186,8 @@ def mutant_line(mutation):
                        text("mutator").rsplit(".", 1)[-1], text("description"))).strip()
 
 
-def load_report(path):
-    """Returns two counters of mutant lines, every mutant of the report and the detected ones, and
-    the words that count them: "<found> of <total> mutants detected (<percent>%)"."""
+def read_pit(path):
+    """Two counters of mutant lines of a report of PIT: every mutant, and the detected ones."""
     try:
         mutations = ET.parse(path).getroot().findall("mutation")
     except (OSError, ET.ParseError, LookupError, ValueError) as error:
@@ -140,20 +198,133 @@ def load_report(path):
         every[line] += 1
         if mutation.get("detected") == "true":
             detected[line] += 1
+    return every, detected
+
+
+def exit_codes(meta):
+    """The exit code of each mutant of a result file of mutmut, by the name of the mutant."""
+    data = meta.read_bytes()
+    try:
+        content = json.loads(data)
+    except ValueError as error:
+        raise ValueError("%s: %s" % (meta, error)) from error
+    codes = content.get("exit_code_by_key") if isinstance(content, dict) else None
+    if not isinstance(codes, dict):
+        raise ValueError("%s holds no exit codes (exit_code_by_key)" % meta)
+    for key, code in codes.items():
+        if not MUTANT.fullmatch(key):
+            raise ValueError("%s names the mutant %r, which is no name mutmut gives" % (meta, key))
+        if code is not None and type(code) is not int:
+            raise ValueError("%s holds %r as the exit code of %s" % (meta, code, key))
+    return codes
+
+
+def functions(source):
+    """The functions of a source file by their names, each as its lines without the indentation."""
+    data = source.read_bytes()
+    try:
+        tree, rows = ast.parse(data), data.decode().split("\n")
+    except (SyntaxError, ValueError) as error:
+        raise ValueError("%s: %s" % (source, error)) from error
+    return {node.name: [row.strip() for row in rows[node.lineno - 1:node.end_lineno]]
+            for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+
+
+def renamed(lines, name, function):
+    """The lines of a function with the name of the function in its first line, in the place of the
+    name mutmut gave this copy of it."""
+    return [lines[0].replace(name, function)] + lines[1:]
+
+
+def changed(old, new):
+    """The lines of a function from the first to the last one a mutant changes, and what the mutant
+    makes of them, each as one line."""
+    shorter = min(len(old), len(new))
+    start = 0
+    while start < shorter and old[start] == new[start]:
+        start += 1
+    end = 0
+    while end < shorter - start and old[-1 - end] == new[-1 - end]:
+        end += 1
+    return " ".join(old[start:len(old) - end]), " ".join(new[start:len(new) - end])
+
+
+def mutmut_line(key, found, source):
+    """The line of a mutant of mutmut: module | function | the lines it changes => what it makes of
+    them.
+
+    With one blank wherever blanks stand and none at its ends, as load_baseline reads a line: a
+    mutant that only adds lines or only takes lines away has an empty side, and the written line
+    would otherwise not be the line that is read.
+    """
+    module, mangled, owner, function = MUTANT.fullmatch(key).groups()
+    original, mutant = mangled + "__mutmut_orig", key[len(module) + 1:]
+    if original not in found or mutant not in found:
+        raise ValueError("%s holds no function for the mutant %s" % (source, key))
+    old, new = renamed(found[original], original, function), renamed(found[mutant], mutant, function)
+    if old == new:
+        raise ValueError("%s: the mutant %s is its function unchanged" % (source, key))
+    before, after = changed(old, new)
+    name = owner + "." + function if owner else function
+    return " ".join(("%s | %s | %s => %s" % (module, name, before, after)).split())
+
+
+def read_mutmut(folder):
+    """Two counters of mutant lines of the folder mutmut works in, every mutant and the detected
+    ones, and two numbers: the mutants the run did not check, and those mutmut found no test for."""
+    every, detected, unchecked, untested = Counter(), Counter(), 0, 0
+    try:
+        # mutmut 3.10.0 mutates files that end with .py and names a result file after its source file
+        results = sorted(Path(folder).rglob("*.py.meta"))
+        if not results:
+            raise ValueError("the folder holds no result file of mutmut (<source file>.meta)")
+        for meta in results:
+            source = meta.with_suffix("")
+            known = functions(source)
+            for key, code in exit_codes(meta).items():
+                line = mutmut_line(key, known, source)
+                every[line] += 1
+                if code in NOT_CHECKED:
+                    unchecked += 1
+                elif code in DETECTED:
+                    detected[line] += 1
+                elif code in NO_TESTS:
+                    untested += 1
+    except (OSError, ValueError) as error:
+        stop("cannot read the report %s: %s" % (folder, error))
+    return every, detected, unchecked, untested
+
+
+def load_report(path):
+    """Returns the tool that wrote the report, two counters of mutant lines, every mutant of the
+    report and the detected ones, the words that count them, "<found> of <total> mutants detected
+    (<percent>%)", and a sentence on the mutants without a test, empty when there is none."""
+    if os.path.isdir(path):
+        tool = MUTMUT
+        every, detected, unchecked, untested = read_mutmut(path)
+    else:
+        tool, unchecked, untested = PIT, 0, 0
+        every, detected = read_pit(path)
     if not every:
         stop("the report %s holds no mutants: nothing to compare" % path)
     total, found = sum(every.values()), sum(detected.values())
+    if unchecked:
+        stop("the report %s is not finished: %d of %d mutants are not checked; run mutmut again"
+             % (path, unchecked, total))
     counted = "%d of %d mutants detected (%d%%)" % (found, total, round(100 * found / total))
     print("report: " + counted)
-    return every, detected, counted
+    note = NO_TESTS_NOTE % untested if untested else ""
+    if note:
+        print("report: " + note)
+    return tool, every, detected, counted, note
 
 
-def load_baseline(path):
+def load_baseline(path, tool):
     try:
         with open(path, encoding="utf-8") as handle:
             lines = [line.strip() for line in handle]
     except (OSError, UnicodeDecodeError) as error:
-        stop("cannot read the baseline file %s: %s\nmake it with: %s" % (path, error, REWRITE % path))
+        stop("cannot read the baseline file %s: %s\nmake it with: %s" % (path, error, tool.rewrite % path))
     return Counter(line for line in lines if line and not line.startswith("#"))
 
 
@@ -172,8 +343,8 @@ def renumbered(of_the_file, new):
 
 
 def check(report, path, strictness="strict"):
-    every, detected, counted = load_report(report)
-    baseline = load_baseline(path)
+    tool, every, detected, counted, note = load_report(report)
+    baseline = load_baseline(path, tool)
     name = os.path.basename(path)
     print("%s: %d detected mutants" % (name, sum(baseline.values())))
     lost, gone, new = [], [], []
@@ -190,27 +361,28 @@ def check(report, path, strictness="strict"):
     if not (lost or gone or new):
         print("ratchet: the detected mutants of the report are the lines of %s" % name)
         summarise("### Mutation ratchet: check, %s\n\n%s. No difference: the detected mutants of the report "
-                  "are the lines of %s.\n\n" % (strictness, counted, span(name)))
+                  "are the lines of %s.\n\n%s" % (strictness, counted, span(name), paragraph(note)))
         return 0
     counts = "%d no longer detected, %d gone from the report, %d new and detected" % (len(lost), len(gone), len(new))
     if strictness == "lenient":
         print("ratchet: lenient: %s; only no longer detected fails the check" % counts)
     else:
         print("ratchet: %s" % counts)
-    pairs = renumbered(lost + gone, new)
+    # javac numbers lambdas; a line of mutmut holds code, where such a name would be a text
+    pairs = renumbered(lost + gone, new) if tool is PIT else 0
     if pairs:
         print(LAMBDA_HINT % pairs)
-    print("ratchet: if this is the intended state, rewrite the file and commit it: %s" % (REWRITE % path))
+    print("ratchet: if this is the intended state, rewrite the file and commit it: %s" % (tool.rewrite % path))
     rows = ([("no longer detected", line) for line in lost] + [("gone from the report", line) for line in gone]
             + [("new and detected", line) for line in new])
-    summarise(check_summary(strictness, counted, counts, pairs, rows, path))
+    summarise(check_summary(tool, strictness, counted, note, counts, pairs, rows, path))
     if strictness == "lenient" and not lost:
         return 0
     return 1
 
 
 def update(report, path):
-    _, detected, counted = load_report(report)
+    tool, _, detected, counted, note = load_report(report)
     lines = sorted(detected.elements())
     by_class = {}
     for line in lines:
@@ -219,7 +391,7 @@ def update(report, path):
     try:
         # a line feed after every line on every platform, as the Java library writes it (#25)
         with open(path, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(HEADER)
+            handle.write(tool.header)
             for class_name in sorted(by_class):
                 handle.write("# " + class_name + "\n")
                 for line in by_class[class_name]:
@@ -227,11 +399,15 @@ def update(report, path):
     except OSError as error:
         stop("cannot write the baseline file %s: %s" % (path, error))
     print("%s: written with %d detected mutants" % (os.path.basename(path), len(lines)))
-    summarise("### Mutation ratchet: update\n\n%s. %s written with %d detected mutants.\n\n"
-              % (counted, span(os.path.basename(path)), len(lines)))
+    summarise("### Mutation ratchet: update\n\n%s. %s written with %d detected mutants.\n\n%s"
+              % (counted, span(os.path.basename(path)), len(lines), paragraph(note)))
     return 0
 
 
+# A line holds what the report holds, for mutmut the code of the project with whatever letters its
+# texts have. A letter the console of the platform cannot show is printed as its number: the error
+# Python raises otherwise would end a check with 1, the code of a difference.
+sys.stdout.reconfigure(errors="backslashreplace")
 if len(sys.argv) < 4 or len(sys.argv) > 5 or sys.argv[1] not in ("check", "update"):
     stop(USAGE)
 strictness = sys.argv[4] if len(sys.argv) == 5 else "strict"
