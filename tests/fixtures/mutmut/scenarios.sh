@@ -7,8 +7,8 @@
 #
 # Every state starts as a copy of the sample on which mutmut has run once. It is then changed and
 # mutmut runs again in the same folder, since mutmut goes on in its folder from run to run and
-# tests again only what it takes for changed. The last state is run a third time from an empty
-# folder.
+# tests again only what it takes for changed. Two states, the deleted test file and the renamed
+# function, are then run once more from an empty folder.
 #
 # No workflow of this repository calls the script. The fixtures are the files of one run of it in
 # GitHub Actions, which tests/support.py names; run it again when a new version of mutmut is to be
@@ -82,6 +82,11 @@ state test-file-deleted
 rm "${project}/tests/test_age_check.py"
 run_mutmut test-file-deleted
 keep test-file-deleted
+# What mutmut keeps of the deleted file, and the same state without its folder
+(cd "${project}" && ls -l mutants/tests) | tee "${out}/logs/test-file-deleted-copies-of-the-tests.txt"
+rm -r "${project}/mutants"
+run_mutmut test-file-deleted-from-an-empty-folder
+keep test-file-deleted-from-an-empty-folder
 
 state new-tested-code
 cat >>"${project}/shop/price_calculator.py" <<'EOF'
