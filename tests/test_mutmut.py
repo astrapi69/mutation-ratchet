@@ -224,6 +224,21 @@ class FoldersOfMutmutTest(InADirectory):
         self.assertEqual(0, done.returncode, done.stdout + done.stderr)
         self.assertIn("report: 18 of 18 mutants detected (100%)\n", done.stdout)
 
+    def test_a_run_from_an_empty_folder_shows_the_deleted_test_file(self):
+        """Without the copy mutmut kept, the mutants the tests of that file killed have no test."""
+        folder = folder_of_mutmut("test-file-deleted-from-an-empty-folder")
+
+        done = self.check(folder)
+
+        self.assertEqual(1, done.returncode)
+        self.assertEqual("report: 16 of 18 mutants detected (89%)\n" + NO_TESTS % 2 + "\n"
+                         "mutation-baseline.txt: 18 detected mutants\n"
+                         "no longer detected: shop.age_check | is_adult | return age >= 18 => return age > 18\n"
+                         "no longer detected: shop.age_check | is_adult | return age >= 18 => return age >= 19\n"
+                         "ratchet: 2 no longer detected, 0 gone from the report, 0 new and detected\n"
+                         + INTENDED + REWRITE % self.file + "\n", done.stdout)
+        self.assertEqual(1, self.check(folder, self.file, "lenient").returncode)
+
     def test_new_tested_code_shows_as_new_and_detected_mutants(self):
         done = self.check(folder_of_mutmut("new-tested-code"))
 

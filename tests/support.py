@@ -8,8 +8,11 @@ test was weakened, and after new tested code was added.
 The fixtures under mutmut/ are the folders mutmut 3.10.0 left of its runs on the project in
 mutmut/sample, written by run 52785852821 of the workflow CI in this repository (2026-12-30,
 Python 3.14.11, on ubuntu-latest and windows-latest): of each state the copies of the source
-files and their result files, as mutmut wrote them. mutmut/scenarios.sh makes the states. The two
-baseline files beside them are written by hand, from those copies.
+files and their result files, as mutmut wrote them. mutmut/scenarios.sh makes the states. The
+state of the deleted test file from an empty folder is from run 52790170399 of the same day, which
+ran the script once more with that state added and wrote the same exit codes and the same copies
+for the seven states of the first run, on both platforms. The two baseline files beside them are
+written by hand, from those copies.
 """
 import os
 import subprocess
