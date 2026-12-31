@@ -1,0 +1,174 @@
+{
+    "exit_code_by_key": {
+        "shop.price_calculator.x__rounded__mutmut_1": 1,
+        "shop.price_calculator.x__rounded__mutmut_2": 1,
+        "shop.price_calculator.x__rounded__mutmut_3": 1,
+        "shop.price_calculator.x__rounded__mutmut_4": 1,
+        "shop.price_calculator.x__rounded__mutmut_5": 1,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1__init____mutmut_1": 1,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1__init____mutmut_2": 1,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_1": 1,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_2": 1,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_3": 1,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_4": 1,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_5": 1,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_6": 1,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_7": 1,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_8": 1,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_9": 1
+    },
+    "hash_by_function_name": {
+        "x__rounded": "d477cdd30681",
+        "x\u01c1PriceCalculator\u01c1__init__": "93d96a44fdb1",
+        "x\u01c1PriceCalculator\u01c1total": "570713b369c3"
+    },
+    "type_check_error_by_key": {},
+    "durations_by_key": {
+        "shop.price_calculator.x__rounded__mutmut_1": 0.038103,
+        "shop.price_calculator.x__rounded__mutmut_2": 0.037702,
+        "shop.price_calculator.x__rounded__mutmut_3": 0.037016,
+        "shop.price_calculator.x__rounded__mutmut_4": 0.037402,
+        "shop.price_calculator.x__rounded__mutmut_5": 0.037148,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1__init____mutmut_1": 0.038434,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1__init____mutmut_2": 0.042693,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_1": 0.048217,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_2": 0.039689,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_3": 0.043517,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_4": 0.040253,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_5": 0.038076,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_6": 0.037995,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_7": 0.03778,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_8": 0.037185,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_9": 0.036916
+    },
+    "estimated_durations_by_key": {
+        "shop.price_calculator.x__rounded__mutmut_1": 0.0002907159999807618,
+        "shop.price_calculator.x__rounded__mutmut_2": 0.0002907159999807618,
+        "shop.price_calculator.x__rounded__mutmut_3": 0.0002907159999807618,
+        "shop.price_calculator.x__rounded__mutmut_4": 0.0002907159999807618,
+        "shop.price_calculator.x__rounded__mutmut_5": 0.0002907159999807618,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1__init____mutmut_1": 0.0002907159999807618,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1__init____mutmut_2": 0.0002907159999807618,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_1": 0.0002907159999807618,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_2": 0.0002907159999807618,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_3": 0.0002907159999807618,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_4": 0.0002907159999807618,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_5": 0.0002907159999807618,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_6": 0.0002907159999807618,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_7": 0.0002907159999807618,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_8": 0.0002907159999807618,
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_9": 0.0002907159999807618
+    },
+    "source_span_by_key": {
+        "shop.price_calculator.x__rounded__mutmut_1": [
+            5,
+            11,
+            5,
+            27
+        ],
+        "shop.price_calculator.x__rounded__mutmut_2": [
+            5,
+            11,
+            5,
+            27
+        ],
+        "shop.price_calculator.x__rounded__mutmut_3": [
+            5,
+            11,
+            5,
+            27
+        ],
+        "shop.price_calculator.x__rounded__mutmut_4": [
+            5,
+            11,
+            5,
+            27
+        ],
+        "shop.price_calculator.x__rounded__mutmut_5": [
+            5,
+            25,
+            5,
+            26
+        ],
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1__init____mutmut_1": [
+            11,
+            32,
+            11,
+            35
+        ],
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1__init____mutmut_2": [
+            12,
+            8,
+            12,
+            32
+        ],
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_1": [
+            15,
+            8,
+            15,
+            38
+        ],
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_2": [
+            15,
+            17,
+            15,
+            38
+        ],
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_3": [
+            16,
+            19,
+            16,
+            25
+        ],
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_4": [
+            16,
+            23,
+            16,
+            25
+        ],
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_5": [
+            17,
+            12,
+            17,
+            49
+        ],
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_6": [
+            17,
+            21,
+            17,
+            49
+        ],
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_7": [
+            17,
+            31,
+            17,
+            48
+        ],
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_8": [
+            17,
+            31,
+            17,
+            32
+        ],
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_9": [
+            18,
+            15,
+            18,
+            31
+        ]
+    },
+    "removed_span_by_key": {
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_1": [
+            15,
+            17,
+            15,
+            38
+        ],
+        "shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_5": [
+            17,
+            21,
+            17,
+            49
+        ]
+    }
+}

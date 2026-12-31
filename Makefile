@@ -50,7 +50,7 @@ gradle: ## Run mutation-ratchet-gradle-plugin tests only
 	$(GRADLEW) :mutation-ratchet-gradle-plugin:test
 
 python: ## Run python script tests only
-	$(PYTEST) tests/test_mutation_ratchet.py
+	$(PYTEST) tests --ignore=tests/fixtures
 
 javadoc: ## Build javadoc for all modules
 	$(GRADLEW) javadoc

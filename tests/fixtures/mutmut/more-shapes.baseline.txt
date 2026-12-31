@@ -1,0 +1,80 @@
+# The detected mutants of the last accepted mutmut run, one per line:
+# module | function | the lines the mutant changes => what it makes of them
+# mutation-ratchet (https://github.com/astrapi69/mutation-ratchet) fails when the detected mutants of a run
+# are not these lines. Do not edit by hand. Rewrite with:
+# mutation-ratchet.py update <mutants folder> <this file>
+# shop
+shop | currency | return "EUR" => return "XXEURXX"
+shop | currency | return "EUR" => return "eur"
+# shop.age_check
+shop.age_check | is_adult | return age >= 18 => return age > 18
+shop.age_check | is_adult | return age >= 18 => return age >= 19
+# shop.parcel
+shop.parcel | Pallet.__init__ | self.height = height => self.height = None
+shop.parcel | Pallet.__init__ | self.length = length => self.length = None
+shop.parcel | Pallet.__init__ | self.width = width => self.width = None
+shop.parcel | Pallet.volume | return self.length * self.width * (self.height + 15) => return self.length * self.width * (self.height + 16)
+shop.parcel | Pallet.volume | return self.length * self.width * (self.height + 15) => return self.length * self.width * (self.height - 15)
+shop.parcel | Pallet.volume | return self.length * self.width * (self.height + 15) => return self.length * self.width / (self.height + 15)
+shop.parcel | Pallet.volume | return self.length * self.width * (self.height + 15) => return self.length / self.width * (self.height + 15)
+shop.parcel | Parcel.__init__ | self.height = height => self.height = None
+shop.parcel | Parcel.__init__ | self.length = length => self.length = None
+shop.parcel | Parcel.__init__ | self.width = width => self.width = None
+shop.parcel | Parcel.cube | return cls(side, side, side) => return cls(None, side, side)
+shop.parcel | Parcel.cube | return cls(side, side, side) => return cls(side, None, side)
+shop.parcel | Parcel.cube | return cls(side, side, side) => return cls(side, side)
+shop.parcel | Parcel.cube | return cls(side, side, side) => return cls(side, side)
+shop.parcel | Parcel.cube | return cls(side, side, side) => return cls(side, side, )
+shop.parcel | Parcel.cube | return cls(side, side, side) => return cls(side, side, None)
+shop.parcel | Parcel.girth | return 2 * (width + height) => return 2 * (width - height)
+shop.parcel | Parcel.girth | return 2 * (width + height) => return 2 / (width + height)
+shop.parcel | Parcel.girth | return 2 * (width + height) => return 3 * (width + height)
+shop.parcel | Parcel.volume | return self.length * self.width * self.height => return self.length * self.width / self.height
+shop.parcel | Parcel.volume | return self.length * self.width * self.height => return self.length / self.width * self.height
+shop.parcel | clamped | low, =>
+shop.parcel | clamped | low, => None,
+shop.parcel | clamped | min(value, high), =>
+shop.parcel | clamped | min(value, high), => None,
+shop.parcel | clamped | min(value, high), => min(None, high),
+shop.parcel | clamped | min(value, high), => min(high),
+shop.parcel | clamped | min(value, high), => min(value, ),
+shop.parcel | clamped | min(value, high), => min(value, None),
+shop.parcel | cost | amount = 2.5 + weight * 0.5 + distance * 0.01 => amount = 2.5 + weight * 0.5 + distance * 1.01
+shop.parcel | cost | amount = 2.5 + weight * 0.5 + distance * 0.01 => amount = 2.5 + weight * 0.5 + distance / 0.01
+shop.parcel | cost | amount = 2.5 + weight * 0.5 + distance * 0.01 => amount = 2.5 + weight * 0.5 - distance * 0.01
+shop.parcel | cost | amount = 2.5 + weight * 0.5 + distance * 0.01 => amount = 2.5 + weight * 1.5 + distance * 0.01
+shop.parcel | cost | amount = 2.5 + weight * 0.5 + distance * 0.01 => amount = 2.5 + weight / 0.5 + distance * 0.01
+shop.parcel | cost | amount = 2.5 + weight * 0.5 + distance * 0.01 => amount = 2.5 - weight * 0.5 + distance * 0.01
+shop.parcel | cost | amount = 2.5 + weight * 0.5 + distance * 0.01 => amount = 3.5 + weight * 0.5 + distance * 0.01
+shop.parcel | cost | amount = 2.5 + weight * 0.5 + distance * 0.01 => amount = None
+shop.parcel | cost | amount = amount * 2 => amount = None
+shop.parcel | cost | amount = amount * 2 => amount = amount * 3
+shop.parcel | cost | amount = amount * 2 => amount = amount / 2
+shop.parcel | cost | def cost(weight, distance, express=False): => def cost(weight, distance, express=True):
+shop.parcel | cost | return round(amount, 2) => return round(2)
+shop.parcel | cost | return round(amount, 2) => return round(None, 2)
+shop.parcel | cost | return round(amount, 2) => return round(amount, )
+shop.parcel | cost | return round(amount, 2) => return round(amount, None)
+shop.parcel | molecules | return moles * 6.02214076e+23 => return moles / 6.02214076e+23
+shop.parcel | within_limits | if length > 120: => if length >= 120:
+shop.parcel | within_limits | if weight > 30: => if weight > 31:
+shop.parcel | within_limits | if weight > 30: => if weight >= 30:
+shop.parcel | within_limits | return False => return True
+shop.parcel | within_limits | return True => return False
+# shop.price_calculator
+shop.price_calculator | PriceCalculator.__init__ | def __init__(self, discount=0.1): => def __init__(self, discount=1.1):
+shop.price_calculator | PriceCalculator.__init__ | self.discount = discount => self.discount = None
+shop.price_calculator | PriceCalculator.total | amount = amount * (1 - self.discount) => amount = None
+shop.price_calculator | PriceCalculator.total | amount = amount * (1 - self.discount) => amount = amount * (1 + self.discount)
+shop.price_calculator | PriceCalculator.total | amount = amount * (1 - self.discount) => amount = amount * (2 - self.discount)
+shop.price_calculator | PriceCalculator.total | amount = amount * (1 - self.discount) => amount = amount / (1 - self.discount)
+shop.price_calculator | PriceCalculator.total | amount = quantity * unit_price => amount = None
+shop.price_calculator | PriceCalculator.total | amount = quantity * unit_price => amount = quantity / unit_price
+shop.price_calculator | PriceCalculator.total | if quantity >= 10: => if quantity > 10:
+shop.price_calculator | PriceCalculator.total | if quantity >= 10: => if quantity >= 11:
+shop.price_calculator | PriceCalculator.total | return _rounded(amount) => return _rounded(None)
+shop.price_calculator | _rounded | return round(amount, 2) => return round(2)
+shop.price_calculator | _rounded | return round(amount, 2) => return round(None, 2)
+shop.price_calculator | _rounded | return round(amount, 2) => return round(amount, )
+shop.price_calculator | _rounded | return round(amount, 2) => return round(amount, 3)
+shop.price_calculator | _rounded | return round(amount, 2) => return round(amount, None)

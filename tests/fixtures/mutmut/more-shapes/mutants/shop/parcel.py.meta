@@ -1,0 +1,544 @@
+{
+    "exit_code_by_key": {
+        "shop.parcel.x_cost__mutmut_1": 1,
+        "shop.parcel.x_cost__mutmut_2": 1,
+        "shop.parcel.x_cost__mutmut_3": 1,
+        "shop.parcel.x_cost__mutmut_4": 1,
+        "shop.parcel.x_cost__mutmut_5": 1,
+        "shop.parcel.x_cost__mutmut_6": 1,
+        "shop.parcel.x_cost__mutmut_7": 1,
+        "shop.parcel.x_cost__mutmut_8": 1,
+        "shop.parcel.x_cost__mutmut_9": 1,
+        "shop.parcel.x_cost__mutmut_10": 1,
+        "shop.parcel.x_cost__mutmut_11": 1,
+        "shop.parcel.x_cost__mutmut_12": 1,
+        "shop.parcel.x_cost__mutmut_13": 1,
+        "shop.parcel.x_cost__mutmut_14": 1,
+        "shop.parcel.x_cost__mutmut_15": 1,
+        "shop.parcel.x_cost__mutmut_16": 1,
+        "shop.parcel.x_cost__mutmut_17": 0,
+        "shop.parcel.x_within_limits__mutmut_1": 1,
+        "shop.parcel.x_within_limits__mutmut_2": 1,
+        "shop.parcel.x_within_limits__mutmut_3": 1,
+        "shop.parcel.x_within_limits__mutmut_4": 1,
+        "shop.parcel.x_within_limits__mutmut_5": 0,
+        "shop.parcel.x_within_limits__mutmut_6": 0,
+        "shop.parcel.x_within_limits__mutmut_7": 1,
+        "shop.parcel.x_clamped__mutmut_1": 1,
+        "shop.parcel.x_clamped__mutmut_2": 1,
+        "shop.parcel.x_clamped__mutmut_3": 1,
+        "shop.parcel.x_clamped__mutmut_4": 1,
+        "shop.parcel.x_clamped__mutmut_5": 1,
+        "shop.parcel.x_clamped__mutmut_6": 1,
+        "shop.parcel.x_clamped__mutmut_7": 1,
+        "shop.parcel.x_clamped__mutmut_8": 1,
+        "shop.parcel.x_molecules__mutmut_1": 1,
+        "shop.parcel.x_molecules__mutmut_2": 0,
+        "shop.parcel.x\u01c1Parcel\u01c1__init____mutmut_1": 1,
+        "shop.parcel.x\u01c1Parcel\u01c1__init____mutmut_2": 1,
+        "shop.parcel.x\u01c1Parcel\u01c1__init____mutmut_3": 1,
+        "shop.parcel.x\u01c1Parcel\u01c1volume__mutmut_1": 1,
+        "shop.parcel.x\u01c1Parcel\u01c1volume__mutmut_2": 1,
+        "shop.parcel.x\u01c1Parcel\u01c1girth__mutmut_1": 1,
+        "shop.parcel.x\u01c1Parcel\u01c1girth__mutmut_2": 1,
+        "shop.parcel.x\u01c1Parcel\u01c1girth__mutmut_3": 1,
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_1": 1,
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_2": 1,
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_3": 1,
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_4": 1,
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_5": 1,
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_6": 1,
+        "shop.parcel.x\u01c1Pallet\u01c1__init____mutmut_1": 1,
+        "shop.parcel.x\u01c1Pallet\u01c1__init____mutmut_2": 1,
+        "shop.parcel.x\u01c1Pallet\u01c1__init____mutmut_3": 1,
+        "shop.parcel.x\u01c1Pallet\u01c1volume__mutmut_1": 1,
+        "shop.parcel.x\u01c1Pallet\u01c1volume__mutmut_2": 1,
+        "shop.parcel.x\u01c1Pallet\u01c1volume__mutmut_3": 1,
+        "shop.parcel.x\u01c1Pallet\u01c1volume__mutmut_4": 1
+    },
+    "hash_by_function_name": {
+        "x_cost": "c24a4dfbffad",
+        "x_within_limits": "37895e5d4c17",
+        "x_clamped": "43de65d3d0f7",
+        "x_molecules": "199bc3abff6c",
+        "x\u01c1Parcel\u01c1__init__": "3af7a9cd8fbd",
+        "x\u01c1Parcel\u01c1volume": "21975290f1e9",
+        "x\u01c1Parcel\u01c1girth": "9bf3cfaeb25e",
+        "x\u01c1Parcel\u01c1cube": "27c467f3bba1",
+        "x\u01c1Pallet\u01c1__init__": "3af7a9cd8fbd",
+        "x\u01c1Pallet\u01c1volume": "3a1ef54e1058"
+    },
+    "type_check_error_by_key": {},
+    "durations_by_key": {
+        "shop.parcel.x\u01c1Parcel\u01c1girth__mutmut_1": 0.038083,
+        "shop.parcel.x\u01c1Parcel\u01c1girth__mutmut_2": 0.040577,
+        "shop.parcel.x\u01c1Parcel\u01c1girth__mutmut_3": 0.039704,
+        "shop.parcel.x_molecules__mutmut_1": 0.039362,
+        "shop.parcel.x_molecules__mutmut_2": 0.036862,
+        "shop.parcel.x\u01c1Pallet\u01c1__init____mutmut_1": 0.039189,
+        "shop.parcel.x\u01c1Pallet\u01c1__init____mutmut_2": 0.038621,
+        "shop.parcel.x\u01c1Pallet\u01c1__init____mutmut_3": 0.038659,
+        "shop.parcel.x\u01c1Pallet\u01c1volume__mutmut_1": 0.039356,
+        "shop.parcel.x\u01c1Pallet\u01c1volume__mutmut_2": 0.038069,
+        "shop.parcel.x\u01c1Pallet\u01c1volume__mutmut_3": 0.040031,
+        "shop.parcel.x\u01c1Pallet\u01c1volume__mutmut_4": 0.038376,
+        "shop.parcel.x_clamped__mutmut_1": 0.039469,
+        "shop.parcel.x_clamped__mutmut_2": 0.04149,
+        "shop.parcel.x_clamped__mutmut_3": 0.041019,
+        "shop.parcel.x_clamped__mutmut_4": 0.039237,
+        "shop.parcel.x_clamped__mutmut_5": 0.046307,
+        "shop.parcel.x_clamped__mutmut_6": 0.039057,
+        "shop.parcel.x_clamped__mutmut_8": 0.035905,
+        "shop.parcel.x_clamped__mutmut_7": 0.047519,
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_1": 0.044711,
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_2": 0.04367,
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_3": 0.038171,
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_4": 0.038249,
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_5": 0.038596,
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_6": 0.038944,
+        "shop.parcel.x_within_limits__mutmut_1": 0.037854,
+        "shop.parcel.x_within_limits__mutmut_2": 0.037936,
+        "shop.parcel.x_within_limits__mutmut_3": 0.038173,
+        "shop.parcel.x_within_limits__mutmut_4": 0.038672,
+        "shop.parcel.x_within_limits__mutmut_5": 0.035325,
+        "shop.parcel.x_within_limits__mutmut_6": 0.03565,
+        "shop.parcel.x_within_limits__mutmut_7": 0.038146,
+        "shop.parcel.x_cost__mutmut_1": 0.039194,
+        "shop.parcel.x_cost__mutmut_2": 0.038166,
+        "shop.parcel.x_cost__mutmut_3": 0.038004,
+        "shop.parcel.x_cost__mutmut_4": 0.038497,
+        "shop.parcel.x_cost__mutmut_5": 0.039368,
+        "shop.parcel.x_cost__mutmut_6": 0.038927,
+        "shop.parcel.x_cost__mutmut_7": 0.038997,
+        "shop.parcel.x_cost__mutmut_8": 0.03892,
+        "shop.parcel.x_cost__mutmut_9": 0.039298,
+        "shop.parcel.x_cost__mutmut_11": 0.045148,
+        "shop.parcel.x_cost__mutmut_10": 0.053046,
+        "shop.parcel.x_cost__mutmut_12": 0.038654,
+        "shop.parcel.x_cost__mutmut_13": 0.039346,
+        "shop.parcel.x_cost__mutmut_14": 0.039132,
+        "shop.parcel.x_cost__mutmut_15": 0.039041,
+        "shop.parcel.x_cost__mutmut_17": 0.034572,
+        "shop.parcel.x_cost__mutmut_16": 0.042297,
+        "shop.parcel.x\u01c1Parcel\u01c1__init____mutmut_2": 0.050017,
+        "shop.parcel.x\u01c1Parcel\u01c1__init____mutmut_1": 0.059304,
+        "shop.parcel.x\u01c1Parcel\u01c1__init____mutmut_3": 0.038228,
+        "shop.parcel.x\u01c1Parcel\u01c1volume__mutmut_1": 0.038955,
+        "shop.parcel.x\u01c1Parcel\u01c1volume__mutmut_2": 0.038107
+    },
+    "estimated_durations_by_key": {
+        "shop.parcel.x\u01c1Parcel\u01c1girth__mutmut_1": 5.7366000007164075e-05,
+        "shop.parcel.x\u01c1Parcel\u01c1girth__mutmut_2": 5.7366000007164075e-05,
+        "shop.parcel.x\u01c1Parcel\u01c1girth__mutmut_3": 5.7366000007164075e-05,
+        "shop.parcel.x_molecules__mutmut_1": 5.8238000008259405e-05,
+        "shop.parcel.x_molecules__mutmut_2": 5.8238000008259405e-05,
+        "shop.parcel.x\u01c1Pallet\u01c1__init____mutmut_1": 6.507999999882941e-05,
+        "shop.parcel.x\u01c1Pallet\u01c1__init____mutmut_2": 6.507999999882941e-05,
+        "shop.parcel.x\u01c1Pallet\u01c1__init____mutmut_3": 6.507999999882941e-05,
+        "shop.parcel.x\u01c1Pallet\u01c1volume__mutmut_1": 6.507999999882941e-05,
+        "shop.parcel.x\u01c1Pallet\u01c1volume__mutmut_2": 6.507999999882941e-05,
+        "shop.parcel.x\u01c1Pallet\u01c1volume__mutmut_3": 6.507999999882941e-05,
+        "shop.parcel.x\u01c1Pallet\u01c1volume__mutmut_4": 6.507999999882941e-05,
+        "shop.parcel.x_clamped__mutmut_1": 6.777099999055736e-05,
+        "shop.parcel.x_clamped__mutmut_2": 6.777099999055736e-05,
+        "shop.parcel.x_clamped__mutmut_3": 6.777099999055736e-05,
+        "shop.parcel.x_clamped__mutmut_4": 6.777099999055736e-05,
+        "shop.parcel.x_clamped__mutmut_5": 6.777099999055736e-05,
+        "shop.parcel.x_clamped__mutmut_6": 6.777099999055736e-05,
+        "shop.parcel.x_clamped__mutmut_7": 6.777099999055736e-05,
+        "shop.parcel.x_clamped__mutmut_8": 6.777099999055736e-05,
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_1": 8.905900000399924e-05,
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_2": 8.905900000399924e-05,
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_3": 8.905900000399924e-05,
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_4": 8.905900000399924e-05,
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_5": 8.905900000399924e-05,
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_6": 8.905900000399924e-05,
+        "shop.parcel.x_within_limits__mutmut_1": 0.00011781200001337311,
+        "shop.parcel.x_within_limits__mutmut_2": 0.00011781200001337311,
+        "shop.parcel.x_within_limits__mutmut_3": 0.00011781200001337311,
+        "shop.parcel.x_within_limits__mutmut_4": 0.00011781200001337311,
+        "shop.parcel.x_within_limits__mutmut_5": 0.00011781200001337311,
+        "shop.parcel.x_within_limits__mutmut_6": 0.00011781200001337311,
+        "shop.parcel.x_within_limits__mutmut_7": 0.00011781200001337311,
+        "shop.parcel.x_cost__mutmut_1": 0.00013868199999933495,
+        "shop.parcel.x_cost__mutmut_2": 0.00013868199999933495,
+        "shop.parcel.x_cost__mutmut_3": 0.00013868199999933495,
+        "shop.parcel.x_cost__mutmut_4": 0.00013868199999933495,
+        "shop.parcel.x_cost__mutmut_5": 0.00013868199999933495,
+        "shop.parcel.x_cost__mutmut_6": 0.00013868199999933495,
+        "shop.parcel.x_cost__mutmut_7": 0.00013868199999933495,
+        "shop.parcel.x_cost__mutmut_8": 0.00013868199999933495,
+        "shop.parcel.x_cost__mutmut_9": 0.00013868199999933495,
+        "shop.parcel.x_cost__mutmut_10": 0.00013868199999933495,
+        "shop.parcel.x_cost__mutmut_11": 0.00013868199999933495,
+        "shop.parcel.x_cost__mutmut_12": 0.00013868199999933495,
+        "shop.parcel.x_cost__mutmut_13": 0.00013868199999933495,
+        "shop.parcel.x_cost__mutmut_14": 0.00013868199999933495,
+        "shop.parcel.x_cost__mutmut_15": 0.00013868199999933495,
+        "shop.parcel.x_cost__mutmut_16": 0.00013868199999933495,
+        "shop.parcel.x_cost__mutmut_17": 0.00013868199999933495,
+        "shop.parcel.x\u01c1Parcel\u01c1__init____mutmut_1": 0.00015776600000094732,
+        "shop.parcel.x\u01c1Parcel\u01c1__init____mutmut_2": 0.00015776600000094732,
+        "shop.parcel.x\u01c1Parcel\u01c1__init____mutmut_3": 0.00015776600000094732,
+        "shop.parcel.x\u01c1Parcel\u01c1volume__mutmut_1": 0.00015776600000094732,
+        "shop.parcel.x\u01c1Parcel\u01c1volume__mutmut_2": 0.00015776600000094732
+    },
+    "source_span_by_key": {
+        "shop.parcel.x_cost__mutmut_1": [
+            4,
+            35,
+            4,
+            40
+        ],
+        "shop.parcel.x_cost__mutmut_2": [
+            5,
+            4,
+            5,
+            49
+        ],
+        "shop.parcel.x_cost__mutmut_3": [
+            5,
+            13,
+            5,
+            49
+        ],
+        "shop.parcel.x_cost__mutmut_4": [
+            5,
+            13,
+            5,
+            31
+        ],
+        "shop.parcel.x_cost__mutmut_5": [
+            5,
+            13,
+            5,
+            16
+        ],
+        "shop.parcel.x_cost__mutmut_6": [
+            5,
+            19,
+            5,
+            31
+        ],
+        "shop.parcel.x_cost__mutmut_7": [
+            5,
+            28,
+            5,
+            31
+        ],
+        "shop.parcel.x_cost__mutmut_8": [
+            5,
+            34,
+            5,
+            49
+        ],
+        "shop.parcel.x_cost__mutmut_9": [
+            5,
+            45,
+            5,
+            49
+        ],
+        "shop.parcel.x_cost__mutmut_10": [
+            7,
+            8,
+            7,
+            27
+        ],
+        "shop.parcel.x_cost__mutmut_11": [
+            7,
+            17,
+            7,
+            27
+        ],
+        "shop.parcel.x_cost__mutmut_12": [
+            7,
+            26,
+            7,
+            27
+        ],
+        "shop.parcel.x_cost__mutmut_13": [
+            8,
+            11,
+            8,
+            27
+        ],
+        "shop.parcel.x_cost__mutmut_14": [
+            8,
+            11,
+            8,
+            27
+        ],
+        "shop.parcel.x_cost__mutmut_15": [
+            8,
+            11,
+            8,
+            27
+        ],
+        "shop.parcel.x_cost__mutmut_16": [
+            8,
+            11,
+            8,
+            27
+        ],
+        "shop.parcel.x_cost__mutmut_17": [
+            8,
+            25,
+            8,
+            26
+        ],
+        "shop.parcel.x_within_limits__mutmut_1": [
+            12,
+            13,
+            12,
+            18
+        ],
+        "shop.parcel.x_within_limits__mutmut_2": [
+            12,
+            16,
+            12,
+            18
+        ],
+        "shop.parcel.x_within_limits__mutmut_3": [
+            13,
+            15,
+            13,
+            20
+        ],
+        "shop.parcel.x_within_limits__mutmut_4": [
+            14,
+            13,
+            14,
+            19
+        ],
+        "shop.parcel.x_within_limits__mutmut_5": [
+            14,
+            16,
+            14,
+            19
+        ],
+        "shop.parcel.x_within_limits__mutmut_6": [
+            15,
+            15,
+            15,
+            20
+        ],
+        "shop.parcel.x_within_limits__mutmut_7": [
+            16,
+            11,
+            16,
+            15
+        ],
+        "shop.parcel.x_clamped__mutmut_1": [
+            20,
+            11,
+            23,
+            5
+        ],
+        "shop.parcel.x_clamped__mutmut_2": [
+            20,
+            11,
+            23,
+            5
+        ],
+        "shop.parcel.x_clamped__mutmut_3": [
+            20,
+            11,
+            23,
+            5
+        ],
+        "shop.parcel.x_clamped__mutmut_4": [
+            20,
+            11,
+            23,
+            5
+        ],
+        "shop.parcel.x_clamped__mutmut_5": [
+            22,
+            8,
+            22,
+            24
+        ],
+        "shop.parcel.x_clamped__mutmut_6": [
+            22,
+            8,
+            22,
+            24
+        ],
+        "shop.parcel.x_clamped__mutmut_7": [
+            22,
+            8,
+            22,
+            24
+        ],
+        "shop.parcel.x_clamped__mutmut_8": [
+            22,
+            8,
+            22,
+            24
+        ],
+        "shop.parcel.x_molecules__mutmut_1": [
+            28,
+            11,
+            28,
+            33
+        ],
+        "shop.parcel.x_molecules__mutmut_2": [
+            28,
+            19,
+            28,
+            33
+        ],
+        "shop.parcel.x\u01c1Parcel\u01c1__init____mutmut_1": [
+            35,
+            8,
+            35,
+            28
+        ],
+        "shop.parcel.x\u01c1Parcel\u01c1__init____mutmut_2": [
+            36,
+            8,
+            36,
+            26
+        ],
+        "shop.parcel.x\u01c1Parcel\u01c1__init____mutmut_3": [
+            37,
+            8,
+            37,
+            28
+        ],
+        "shop.parcel.x\u01c1Parcel\u01c1volume__mutmut_1": [
+            40,
+            15,
+            40,
+            53
+        ],
+        "shop.parcel.x\u01c1Parcel\u01c1volume__mutmut_2": [
+            40,
+            15,
+            40,
+            39
+        ],
+        "shop.parcel.x\u01c1Parcel\u01c1girth__mutmut_1": [
+            44,
+            15,
+            44,
+            35
+        ],
+        "shop.parcel.x\u01c1Parcel\u01c1girth__mutmut_2": [
+            44,
+            15,
+            44,
+            16
+        ],
+        "shop.parcel.x\u01c1Parcel\u01c1girth__mutmut_3": [
+            44,
+            20,
+            44,
+            34
+        ],
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_1": [
+            48,
+            15,
+            48,
+            36
+        ],
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_2": [
+            48,
+            15,
+            48,
+            36
+        ],
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_3": [
+            48,
+            15,
+            48,
+            36
+        ],
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_4": [
+            48,
+            15,
+            48,
+            36
+        ],
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_5": [
+            48,
+            15,
+            48,
+            36
+        ],
+        "shop.parcel.x\u01c1Parcel\u01c1cube__mutmut_6": [
+            48,
+            15,
+            48,
+            36
+        ],
+        "shop.parcel.x\u01c1Pallet\u01c1__init____mutmut_1": [
+            55,
+            8,
+            55,
+            28
+        ],
+        "shop.parcel.x\u01c1Pallet\u01c1__init____mutmut_2": [
+            56,
+            8,
+            56,
+            26
+        ],
+        "shop.parcel.x\u01c1Pallet\u01c1__init____mutmut_3": [
+            57,
+            8,
+            57,
+            28
+        ],
+        "shop.parcel.x\u01c1Pallet\u01c1volume__mutmut_1": [
+            60,
+            15,
+            60,
+            60
+        ],
+        "shop.parcel.x\u01c1Pallet\u01c1volume__mutmut_2": [
+            60,
+            15,
+            60,
+            39
+        ],
+        "shop.parcel.x\u01c1Pallet\u01c1volume__mutmut_3": [
+            60,
+            43,
+            60,
+            59
+        ],
+        "shop.parcel.x\u01c1Pallet\u01c1volume__mutmut_4": [
+            60,
+            57,
+            60,
+            59
+        ]
+    },
+    "removed_span_by_key": {
+        "shop.parcel.x_cost__mutmut_2": [
+            5,
+            13,
+            5,
+            49
+        ],
+        "shop.parcel.x_cost__mutmut_10": [
+            7,
+            17,
+            7,
+            27
+        ],
+        "shop.parcel.x_clamped__mutmut_2": [
+            22,
+            8,
+            22,
+            24
+        ],
+        "shop.parcel.x_clamped__mutmut_4": [
+            22,
+            8,
+            22,
+            24
+        ]
+    }
+}
