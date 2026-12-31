@@ -49,7 +49,7 @@ def environment(summary=None, github_actions=True):
     GitHub Actions sets the variable for every step, the step that runs these tests included; a
     run of the script gets the environment without it, so that no test writes to the summary of
     that job. Without github_actions the environment holds none of the default variables of
-    GitHub Actions either: what a run on a developer's machine or in another CI finds.
+    GitHub Actions either, so that nothing in it tells the script of GitHub Actions.
     """
     env = {key: value for key, value in os.environ.items()
            if key != SUMMARY and (github_actions or not of_github_actions(key))}
