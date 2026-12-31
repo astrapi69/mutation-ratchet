@@ -645,14 +645,30 @@ line with the number of lines it wrote. Every cell is a code span, so that GitHu
 is, without turning a part of it into a mention, a link or math.
 
 The script writes the section whenever the variable `GITHUB_STEP_SUMMARY` names a file, which GitHub Actions sets for
-every step; elsewhere, in a local run or another CI, nothing changes. A summary that cannot be written is said on
-standard error and changes neither the exit code nor the log. The Java library writes the same section through
-`MutationRatchet.withJobSummary(Path)`, or `withJobSummaryFrom(System.getenv())` for the file of the variable.
+every step; elsewhere, in a local run or another CI, nothing changes unless you set the variable yourself, as the
+next section shows. A summary that cannot be written is said on standard error and changes neither the exit code nor
+the log. The Java library writes the same section through `MutationRatchet.withJobSummary(Path)`, or
+`withJobSummaryFrom(System.getenv())` for the file of the variable.
 
-The Maven and the Gradle plugin write it too when the build runs in GitHub Actions: they read the variable when the
-goal or the task runs, so a stored Gradle configuration does not keep the file of an earlier step. Their section
-names their own call for a rewrite, as their log does. In a multi-module build every module or subproject that runs the check adds
+The Maven and the Gradle plugin write it too, to the file of the same variable: they read it when the goal or the
+task runs, so a stored Gradle configuration does not keep the file of an earlier step. Their section names their own
+call for a rewrite, as their log does. In a multi-module build every module or subproject that runs the check adds
 its own section. A summary they cannot write is a warning in the log of the build.
+
+### The summary as a file, outside GitHub Actions
+
+The variable is all that the script, the library and the plugins look at: none of them asks whether the run is one of
+GitHub Actions. Set it yourself, on your machine or in another CI, and the section above is a Markdown file:
+
+```sh
+export GITHUB_STEP_SUMMARY="$PWD/mutation-ratchet.md"
+python3 mutation-ratchet.py check target/pit-reports/mutations.xml mutation-baseline.txt
+```
+
+`mvn mutation-ratchet:check` and `./gradlew mutationRatchetCheck` take the file from the same variable. The file need
+not exist, its folder has to. Every run appends its section and none empties the file, as a step in GitHub Actions
+adds to the summary of its job: for the section of one run alone, name a file that is not there yet. What becomes of
+the file is up to the pipeline: keep it with the files the job keeps, or show it where Markdown is rendered.
 
 One limit stays: the file holds detected mutants only. New code without a test produces mutants that were never
 detected, and the ratchet says nothing about them. That stays the job of a threshold; the ratchet complements it.
