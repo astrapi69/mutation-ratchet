@@ -12,9 +12,10 @@
 # that add a module of their own start without a run. The last three are states in which mutmut
 # may fail: the script says so and goes on, and such a state leaves no fixture.
 #
-# No workflow of this repository calls the script. The fixtures are the files of one run of it in
-# GitHub Actions, which tests/support.py names; run it again when a new version of mutmut is to be
-# measured.
+# The workflow "mutmut fixtures" (.github/workflows/mutmut-fixtures.yml) calls the script, started
+# by hand, for a version of mutmut, and holds what it made against the fixtures with compare.py
+# beside this script. The fixtures are the files of runs of the script in GitHub Actions, which
+# tests/support.py names.
 set -euo pipefail
 
 bin="$1"
