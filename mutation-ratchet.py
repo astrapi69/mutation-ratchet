@@ -44,15 +44,17 @@ as it meets them, so a new line of code renumbers every mutant behind it, and co
 or down or is indented anew would look like new mutants.
 
 Detected is a mutant of mutmut that was killed, ran into the time limit, failed the type check
-or made the test run crash. Not detected is one that survived, has no test, was skipped or is
-suspicious, which is what mutmut calls every exit code it does not know. The table is that of
-mutmut 3.10.0. The folder of a run that did not check every mutant ends both commands with 2.
+or made the test run crash. Not detected is one that survived, has no test, was skipped, was
+interrupted or is suspicious, which is what mutmut calls every exit code it does not know. The
+table is that of mutmut 3.10.0. The folder of a run that did not check every mutant ends both
+commands with 2.
 
 mutmut goes on in its folder from run to run, and it gives "no tests" to the mutants of a
 function that was renamed or added while no test file changed; only a run that starts from an
 empty folder finds their tests. update would leave such mutants out without a word, so both
-commands say how many mutants have no test whenever there is one. Accept a state only from a
-run that started from an empty folder.
+commands say how many mutants have no test whenever there is one, and how many were interrupted:
+mutmut does not check a mutant again that has a result. Accept a state only from a run that
+started from an empty folder.
 """
 import ast
 import json
@@ -105,11 +107,13 @@ MUTANT = re.compile("(.+)\\.((?:x_|x\u01c1(.+)\u01c1)(.+))__mutmut_[0-9]+")
 # its stats.py): killed (1, 3), timeout (36, 24, -24, 152, 255), caught by type check (37),
 # segfault (-11, -9)
 DETECTED = frozenset((1, 3, 36, 24, -24, 152, 255, 37, -11, -9))
-# Not checked (no exit code) and check was interrupted by user (2): the run is not finished
-NOT_CHECKED = frozenset((None, 2))
 # No tests (5, 33): not detected, and counted for a sentence of its own
 NO_TESTS = frozenset((5, 33))
 NO_TESTS_NOTE = "%d of the mutants that are not detected have no test (mutmut: no tests)"
+# Check was interrupted by user (2): not detected, and counted for a sentence of its own. It is a
+# result and not a mutant the next run checks: mutmut 3.10.0 checks no mutant again that has one.
+INTERRUPTED = frozenset((2,))
+INTERRUPTED_NOTE = "%d of the mutants that are not detected were interrupted (mutmut: check was interrupted by user)"
 
 
 def stop(message):
@@ -140,9 +144,9 @@ def fields(line, count):
     return parts + [""] * (count - len(parts))
 
 
-def paragraph(note):
-    """A sentence about the report as a paragraph of the job summary; no sentence is no paragraph."""
-    return note + ".\n\n" if note else ""
+def paragraphs(notes):
+    """The sentences about the report, each as a paragraph of the job summary."""
+    return "".join(note + ".\n\n" for note in notes)
 
 
 def summarise(text):
@@ -158,12 +162,12 @@ def summarise(text):
         print("cannot write the job summary %s: %s" % (path, error), file=sys.stderr)
 
 
-def check_summary(tool, strictness, counted, note, counts, pairs, rows, path):
+def check_summary(tool, strictness, counted, notes, counts, pairs, rows, path):
     """The job summary of a check with a difference: rows are (change, line) in the order of the log."""
     lenient = strictness == "lenient"
     text = "### Mutation ratchet: check, %s\n\n%s. %s%s.\n\n" % (
         strictness, counted, counts, "; only no longer detected fails the check" if lenient else "")
-    text += paragraph(note)
+    text += paragraphs(notes)
     if pairs:
         text += (LAMBDA_HINT % pairs)[len("ratchet: "):] + ".\n\n"
     text += "| Change | %s |\n|%s\n" % (" | ".join(tool.columns), " --- |" * (len(tool.columns) + 1))
@@ -275,8 +279,9 @@ def mutmut_line(key, found, source):
 
 def read_mutmut(folder):
     """Two counters of mutant lines of the folder mutmut works in, every mutant and the detected
-    ones, and two numbers: the mutants the run did not check, and those mutmut found no test for."""
-    every, detected, unchecked, untested = Counter(), Counter(), 0, 0
+    ones, and three numbers: the mutants the run did not check, those mutmut found no test for and
+    those whose check was interrupted."""
+    every, detected, unchecked, untested, interrupted = Counter(), Counter(), 0, 0, 0
     try:
         # mutmut 3.10.0 mutates files that end with .py and names a result file after its source file
         results = sorted(Path(folder).rglob("*.py.meta"))
@@ -288,39 +293,42 @@ def read_mutmut(folder):
             for key, code in exit_codes(meta).items():
                 line = mutmut_line(key, known, source)
                 every[line] += 1
-                if code in NOT_CHECKED:
+                if code is None:
                     unchecked += 1
                 elif code in DETECTED:
                     detected[line] += 1
                 elif code in NO_TESTS:
                     untested += 1
+                elif code in INTERRUPTED:
+                    interrupted += 1
     except (OSError, ValueError) as error:
         stop("cannot read the report %s: %s" % (folder, error))
-    return every, detected, unchecked, untested
+    return every, detected, unchecked, untested, interrupted
 
 
 def load_report(path):
     """Returns the tool that wrote the report, two counters of mutant lines, every mutant of the
     report and the detected ones, the words that count them, "<found> of <total> mutants detected
-    (<percent>%)", and a sentence on the mutants without a test, empty when there is none."""
+    (<percent>%)", and the sentences on the mutants without a test and on the interrupted ones,
+    each only when there is such a mutant."""
     if os.path.isdir(path):
         tool = MUTMUT
-        every, detected, unchecked, untested = read_mutmut(path)
+        every, detected, unchecked, untested, interrupted = read_mutmut(path)
     else:
-        tool, unchecked, untested = PIT, 0, 0
+        tool, unchecked, untested, interrupted = PIT, 0, 0, 0
         every, detected = read_pit(path)
     if not every:
         stop("the report %s holds no mutants: nothing to compare" % path)
     total, found = sum(every.values()), sum(detected.values())
     if unchecked:
-        stop("the report %s is not finished: %d of %d mutants are not checked; run mutmut again"
-             % (path, unchecked, total))
+        stop("the report %s is not finished: %d of %d mutants are not checked; run mutmut again, from an empty "
+             "folder if it leaves them unchecked" % (path, unchecked, total))
     counted = "%d of %d mutants detected (%d%%)" % (found, total, round(100 * found / total))
     print("report: " + counted)
-    note = NO_TESTS_NOTE % untested if untested else ""
-    if note:
+    notes = [note % count for note, count in ((NO_TESTS_NOTE, untested), (INTERRUPTED_NOTE, interrupted)) if count]
+    for note in notes:
         print("report: " + note)
-    return tool, every, detected, counted, note
+    return tool, every, detected, counted, notes
 
 
 def load_baseline(path, tool):
@@ -347,7 +355,7 @@ def renumbered(of_the_file, new):
 
 
 def check(report, path, strictness="strict"):
-    tool, every, detected, counted, note = load_report(report)
+    tool, every, detected, counted, notes = load_report(report)
     baseline = load_baseline(path, tool)
     name = os.path.basename(path)
     print("%s: %d detected mutants" % (name, sum(baseline.values())))
@@ -365,7 +373,7 @@ def check(report, path, strictness="strict"):
     if not (lost or gone or new):
         print("ratchet: the detected mutants of the report are the lines of %s" % name)
         summarise("### Mutation ratchet: check, %s\n\n%s. No difference: the detected mutants of the report "
-                  "are the lines of %s.\n\n%s" % (strictness, counted, span(name), paragraph(note)))
+                  "are the lines of %s.\n\n%s" % (strictness, counted, span(name), paragraphs(notes)))
         return 0
     counts = "%d no longer detected, %d gone from the report, %d new and detected" % (len(lost), len(gone), len(new))
     if strictness == "lenient":
@@ -379,14 +387,14 @@ def check(report, path, strictness="strict"):
     print("ratchet: if this is the intended state, rewrite the file and commit it: %s" % (tool.rewrite % path))
     rows = ([("no longer detected", line) for line in lost] + [("gone from the report", line) for line in gone]
             + [("new and detected", line) for line in new])
-    summarise(check_summary(tool, strictness, counted, note, counts, pairs, rows, path))
+    summarise(check_summary(tool, strictness, counted, notes, counts, pairs, rows, path))
     if strictness == "lenient" and not lost:
         return 0
     return 1
 
 
 def update(report, path):
-    tool, _, detected, counted, note = load_report(report)
+    tool, _, detected, counted, notes = load_report(report)
     lines = sorted(detected.elements())
     by_class = {}
     for line in lines:
@@ -404,7 +412,7 @@ def update(report, path):
         stop("cannot write the baseline file %s: %s" % (path, error))
     print("%s: written with %d detected mutants" % (os.path.basename(path), len(lines)))
     summarise("### Mutation ratchet: update\n\n%s. %s written with %d detected mutants.\n\n%s"
-              % (counted, span(os.path.basename(path)), len(lines), paragraph(note)))
+              % (counted, span(os.path.basename(path)), len(lines), paragraphs(notes)))
     return 0
 
 

@@ -27,6 +27,10 @@ HEADER = [
     "# mutation-ratchet.py update <mutants folder> <this file>",
 ]
 NO_TESTS = "report: %d of the mutants that are not detected have no test (mutmut: no tests)"
+INTERRUPTED = ("report: %d of the mutants that are not detected were interrupted "
+               "(mutmut: check was interrupted by user)")
+NOT_FINISHED = ("the report %s is not finished: %d of 3 mutants are not checked; run mutmut again, from an empty "
+                "folder if it leaves them unchecked\n")
 PASSED = "ratchet: the detected mutants of the report are the lines of mutation-baseline.txt"
 INTENDED = "ratchet: if this is the intended state, rewrite the file and commit it: "
 
@@ -295,6 +299,20 @@ class FoldersOfMutmutTest(InADirectory):
         for line in [CALL_OF_TO_CENTS_LINE] + TO_CENTS_LINES:
             self.assertIn("new and detected, not in the file: " + line + "\n", done.stdout)
         self.assertIn("ratchet: 0 no longer detected, 6 gone from the report, 6 new and detected\n", done.stdout)
+
+    def test_a_mutant_that_interrupts_its_test_run_is_not_detected_and_counted_in_a_line_of_its_own(self):
+        """A mutant of this folder makes its test raise KeyboardInterrupt. mutmut 3.10.0 gave it the
+        exit code 2 (check was interrupted by user), and a second run in the same folder left the 2
+        where it was. The run is finished all the same: the other mutants are compared."""
+        folder = folder_of_mutmut("mutant-interrupts")
+        with open(os.path.join(folder, "shop", "console.py.meta"), encoding="utf-8") as handle:
+            self.assertEqual([2, 0, 0], list(json.load(handle)["exit_code_by_key"].values()))
+
+        done = self.check(folder)
+
+        self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+        self.assertEqual("report: 18 of 21 mutants detected (86%)\n" + INTERRUPTED % 1 + "\n"
+                         "mutation-baseline.txt: 18 detected mutants\n" + PASSED + "\n", done.stdout)
 
 
 class MutmutTest(InADirectory):
@@ -649,12 +667,13 @@ class MutmutTest(InADirectory):
         """The script holds its own copy of the table of mutmut 3.10.0, so that it runs without
         mutmut. The fixture is that table as the run of the fixtures printed it: a killed mutant, a
         timeout, a failed type check and a crash are detected, a run that did not check a mutant is
-        not finished, and everything else is not detected."""
+        not finished, and everything else is not detected. That holds for a mutant whose check was
+        interrupted too: mutmut does not check it again in the same folder, so it is a result."""
         with open(fixture(os.path.join("mutmut", "status-by-exit-code.json")), encoding="utf-8") as handle:
             table = json.load(handle)
         detected = {"killed", "timeout", "caught by type check", "segfault"}
-        not_detected = {"survived", "no tests", "skipped", "suspicious"}
-        not_checked = {"check was interrupted by user", "not checked"}
+        not_detected = {"survived", "no tests", "skipped", "suspicious", "check was interrupted by user"}
+        not_checked = {"not checked"}
         self.assertEqual(detected | not_detected | not_checked, set(table["by_exit_code"].values()))
         self.assertEqual("suspicious", table["any_other_code"])
         self.assertEqual(17, len(table["by_exit_code"]))
@@ -674,6 +693,7 @@ class MutmutTest(InADirectory):
                     self.assertEqual("report: 1 of 3 mutants detected (33%)", done.stdout.splitlines()[0])
                     self.assertIn("no longer detected: " + BOUNDARY_LINE, done.stdout.splitlines())
                 self.assertEqual(status == "no tests", "have no test" in done.stdout)
+                self.assertEqual(status == "check was interrupted by user", "were interrupted" in done.stdout)
 
     def test_an_exit_code_mutmut_does_not_know_is_not_detected(self):
         for exit_code in (4, 99, -1, 137):
@@ -684,18 +704,37 @@ class MutmutTest(InADirectory):
                 self.assertIn("no longer detected: " + BOUNDARY_LINE, done.stdout.splitlines())
 
     def test_a_run_that_did_not_check_every_mutant_exits_with_2_and_writes_nothing(self):
+        """A mutant without an exit code is one mutmut has not checked yet. The next run checks it,
+        unless its result file is one an earlier run left behind: mutmut no longer looks at that."""
         file = self.baseline(BOUNDARY_LINE)
         before = read_bytes(file)
-        for codes, unchecked in (((1, None, 0), 1), ((2, 1, None), 2), ((2, 2, 2), 3)):
+        for codes, unchecked in (((1, None, 0), 1), ((2, 1, None), 1), ((None, None, None), 3)):
             folder = self.sample(*codes)
             for command in (self.check, self.update):
                 with self.subTest(codes=codes, command=command.__name__):
                     done = command(folder, file)
 
                     self.assertEqual((2, ""), (done.returncode, done.stdout))
-                    self.assertEqual("the report %s is not finished: %d of 3 mutants are not checked; "
-                                     "run mutmut again\n" % (folder, unchecked), done.stderr)
+                    self.assertEqual(NOT_FINISHED % (folder, unchecked), done.stderr)
                     self.assertEqual(before, read_bytes(file))
+
+    def test_the_mutants_whose_check_was_interrupted_are_counted_in_a_line_of_their_own(self):
+        """mutmut 3.10.0 gives the exit code 2 to a mutant whose tests raise KeyboardInterrupt, and it
+        does not check a mutant again that has a result. Such a mutant is not detected, and update
+        would leave it out without a word."""
+        for command in (self.check, self.update):
+            with self.subTest(command=command.__name__):
+                file = self.baseline(BOUNDARY_LINE)
+
+                done = command(self.sample(1, 2, 2), file)
+
+                self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+                self.assertEqual(["report: 1 of 3 mutants detected (33%)", INTERRUPTED % 2],
+                                 done.stdout.splitlines()[:2])
+                self.assertEqual([BOUNDARY_LINE], mutant_lines(file))
+        both = self.check(self.sample(33, 2, 1), self.baseline(RETURN_LINE))
+        self.assertEqual(["report: 1 of 3 mutants detected (33%)", NO_TESTS % 1, INTERRUPTED % 1],
+                         both.stdout.splitlines()[:3])
 
     def test_the_mutants_that_have_no_test_for_mutmut_are_counted_in_a_line_of_their_own(self):
         """mutmut 3.10.0 gives "no tests" to a function that was renamed or added while no test file
@@ -715,7 +754,10 @@ class MutmutTest(InADirectory):
     def test_a_report_without_such_mutants_has_no_such_line(self):
         for codes in ((1, 1, 1), (1, 0, 0), (0, 34, 35), (36, 4, 99)):
             with self.subTest(codes=codes):
-                self.assertNotIn("no test", self.update(self.sample(*codes)).stdout)
+                done = self.update(self.sample(*codes))
+
+                self.assertNotIn("no test", done.stdout)
+                self.assertNotIn("interrupted", done.stdout)
 
     # the count
 
@@ -1092,6 +1134,15 @@ class MutmutJobSummaryTest(InADirectory):
         self.assertEqual("### Mutation ratchet: update\n\n"
                          "2 of 3 mutants detected (67%). `written.txt` written with 2 detected mutants.\n\n",
                          self.summary_text())
+
+    def test_the_sentence_on_interrupted_mutants_stands_behind_the_one_on_mutants_without_a_test(self):
+        self.assertEqual(0, self.update(self.sample(1, 33, 2), summary=self.summary).returncode)
+
+        self.assertEqual("### Mutation ratchet: update\n\n"
+                         "1 of 3 mutants detected (33%). `written.txt` written with 1 detected mutants.\n\n"
+                         "1 of the mutants that are not detected have no test (mutmut: no tests).\n\n"
+                         "1 of the mutants that are not detected were interrupted (mutmut: check was interrupted by "
+                         "user).\n\n", self.summary_text())
 
     def test_a_summary_that_cannot_be_written_as_utf_8_does_not_change_the_exit_code(self):
         """The line of the mutant holds a letter that no text in UTF-8 holds. check says that the
