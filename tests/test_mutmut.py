@@ -10,10 +10,12 @@ in the same layout.
 import json
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 
-from support import fixture, run_script
+from support import SCRIPTS, environment, fixture, run_script
 
 SCRIPT = "mutation-ratchet.py"
 REWRITE = "mutation-ratchet.py update <mutants folder> %s"
@@ -943,6 +945,21 @@ class MutmutTest(InADirectory):
         self.assert_unreadable("%s: the mutant tools.sample.x_limit__mutmut_2 is its function unchanged"
                                % os.path.join(folder, "tools", "sample.py"))
 
+    def test_update_keeps_the_file_when_a_line_cannot_be_written_as_utf_8(self):
+        """A result file can name a module with a letter that no text in UTF-8 holds, as a file name
+        that is not UTF-8 leaves one. The accepted state stays as it is."""
+        source = os.path.join(self.sample(), "tools", "sample.py")
+        self.write_meta(source, {"tools.\udce9.x_limit__mutmut_1": 1})
+        file = self.baseline("# kept as it is", RETURN_LINE)
+        before = read_bytes(file)
+
+        done = self.update(self.folder, file)
+
+        self.assertEqual(2, done.returncode, done.stdout + done.stderr)
+        self.assertEqual("report: 1 of 1 mutants detected (100%)\n", done.stdout)
+        self.assertTrue(done.stderr.startswith("cannot write the baseline file %s: " % file), done.stderr)
+        self.assertEqual(before, read_bytes(file))
+
     # the call
 
     def test_a_wrong_call_names_both_kinds_of_report(self):
@@ -956,6 +973,52 @@ class MutmutTest(InADirectory):
         self.assertEqual(0, self.update(self.sample(), self.written, "lenient").returncode)
 
         self.assertEqual([ELEVEN_LINE, BOUNDARY_LINE], mutant_lines(self.written))
+
+    @unittest.skipIf(os.name == "nt", "the shell that starts the script without a standard output is that of POSIX")
+    def test_check_without_a_standard_output_still_compares(self):
+        """A process can be started with its standard output closed. Python then has none, and what
+        check prints goes nowhere; its exit code is still that of the comparison."""
+        folder = self.sample()
+
+        def check(*lines):
+            return subprocess.run(["sh", "-c", 'exec "$@" >&-', "sh", sys.executable, "-I",
+                                   os.path.join(SCRIPTS, SCRIPT), "check", folder, self.baseline(*lines)],
+                                  stderr=subprocess.PIPE, text=True, env=environment())
+
+        same, other = check(BOUNDARY_LINE, ELEVEN_LINE), check(BOUNDARY_LINE)
+
+        self.assertEqual((0, ""), (same.returncode, same.stderr))
+        self.assertEqual((1, ""), (other.returncode, other.stderr))
+
+    def test_what_the_caller_chose_for_letters_the_console_cannot_show_is_kept(self):
+        """Python prints such a letter as its number only where nothing else was asked for: here the
+        caller wants a question mark in its place (PYTHONIOENCODING), and gets it."""
+        arrow = 'def NAME():\n    return "a \u2192 b"\n'
+        folder = self.report({"tools/sample.py": [("x_arrow", [arrow, arrow.replace("b", "c")], (1,))]})
+        file = self.baseline(BOUNDARY_LINE)
+
+        done = subprocess.run([sys.executable, os.path.join(SCRIPTS, SCRIPT), "check", folder, file],
+                              capture_output=True, text=True, env={**environment(), "PYTHONIOENCODING": "ascii:replace"})
+
+        self.assertEqual((1, ""), (done.returncode, done.stderr), done.stdout)
+        self.assertIn('new and detected, not in the file: tools.sample | arrow | return "a ? b" => return "a ? c"',
+                      done.stdout.splitlines())
+
+    def test_an_error_the_script_does_not_expect_exits_with_2_and_not_with_the_code_of_a_difference(self):
+        """Whatever fails in a way the script has no word for must not look like a difference to the
+        step that reads the exit code. Here the module that reads the result files fails in a way of
+        its own: a stand-in for it stands in front of the one Python brings."""
+        stand_in = self.path("stand-in")
+        self.write_source(os.path.join(stand_in, "json.py"), "def loads(data):\n    raise RuntimeError('not expected')\n")
+
+        done = subprocess.run([sys.executable, os.path.join(SCRIPTS, SCRIPT), "check", self.sample(),
+                               self.baseline(BOUNDARY_LINE, ELEVEN_LINE)],
+                              capture_output=True, text=True, env={**environment(), "PYTHONPATH": stand_in})
+
+        self.assertEqual((2, ""), (done.returncode, done.stdout), done.stderr)
+        self.assertIn("RuntimeError: not expected\n", done.stderr)
+        self.assertTrue(done.stderr.endswith("mutation-ratchet.py: stopped by an error it does not expect, shown above\n"),
+                        done.stderr)
 
 
 class MutmutJobSummaryTest(InADirectory):
@@ -1029,6 +1092,20 @@ class MutmutJobSummaryTest(InADirectory):
         self.assertEqual("### Mutation ratchet: update\n\n"
                          "2 of 3 mutants detected (67%). `written.txt` written with 2 detected mutants.\n\n",
                          self.summary_text())
+
+    def test_a_summary_that_cannot_be_written_as_utf_8_does_not_change_the_exit_code(self):
+        """The line of the mutant holds a letter that no text in UTF-8 holds. check says that the
+        summary is not written, on standard error, and ends as the comparison does."""
+        source = os.path.join(self.sample(), "tools", "sample.py")
+        self.write_meta(source, {"tools.\udce9.x_limit__mutmut_1": 1})
+
+        done = run_script(SCRIPT, "check", self.folder, self.baseline(), "lenient", summary=self.summary,
+                          errors="backslashreplace")
+
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertIn("ratchet: lenient: 0 no longer detected, 0 gone from the report, 1 new and detected; "
+                      "only no longer detected fails the check", done.stdout.splitlines())
+        self.assertTrue(done.stderr.startswith("cannot write the job summary %s: " % self.summary), done.stderr)
 
 
 if __name__ == "__main__":

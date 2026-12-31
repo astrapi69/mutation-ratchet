@@ -19,13 +19,15 @@ is gone from the report, or a new detected one the file does not hold yet. It de
 equality, not only "nothing lost": otherwise new code would never be protected, and a removed
 line in a pull request is what the reviewer sees. check never writes. When new detected lines
 differ from lines of the file only in the number javac gives a lambda, check says how many. A
-letter the console of the platform cannot show is printed as its number.
+letter the console of the platform cannot show is printed as its number, unless the caller asked
+Python for something else (PYTHONIOENCODING).
 
 update rewrites the file from the report. That is the deliberate act of accepting a new state.
 It writes UTF-8 with a line feed after every line, on every platform.
 
 Both fail with 2 when they cannot do their work: a wrong call, a report or a file that cannot
-be read, a report without mutants.
+be read, a report without mutants, an error the script does not expect. 1 is the code of a
+difference alone.
 
 When GITHUB_STEP_SUMMARY names a file, as GitHub Actions does for every step, both append a
 short Markdown section to it, the job summary: check its counts and a table of the changed
@@ -57,6 +59,7 @@ import json
 import os
 import re
 import sys
+import traceback
 import xml.etree.ElementTree as ET
 from collections import Counter, namedtuple
 from pathlib import Path
@@ -148,9 +151,10 @@ def summarise(text):
     if not path:
         return
     try:
-        with open(path, "a", encoding="utf-8", newline="\n") as handle:
-            handle.write(text)
-    except OSError as error:
+        data = text.encode("utf-8")
+        with open(path, "ab") as handle:
+            handle.write(data)
+    except (OSError, UnicodeError) as error:
         print("cannot write the job summary %s: %s" % (path, error), file=sys.stderr)
 
 
@@ -388,15 +392,15 @@ def update(report, path):
     for line in lines:
         class_name = line.split(" | ", 1)[0]
         by_class.setdefault(class_name, []).append(line)
+    # a line feed after every line on every platform, as the Java library writes it (#25)
+    text = tool.header + "".join("# " + class_name + "\n" + "".join(line + "\n" for line in by_class[class_name])
+                                 for class_name in sorted(by_class))
     try:
-        # a line feed after every line on every platform, as the Java library writes it (#25)
-        with open(path, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(tool.header)
-            for class_name in sorted(by_class):
-                handle.write("# " + class_name + "\n")
-                for line in by_class[class_name]:
-                    handle.write(line + "\n")
-    except OSError as error:
+        # the whole text before the file is opened: a line that cannot be written leaves the file as it is
+        data = text.encode("utf-8")
+        with open(path, "wb") as handle:
+            handle.write(data)
+    except (OSError, UnicodeError) as error:
         stop("cannot write the baseline file %s: %s" % (path, error))
     print("%s: written with %d detected mutants" % (os.path.basename(path), len(lines)))
     summarise("### Mutation ratchet: update\n\n%s. %s written with %d detected mutants.\n\n%s"
@@ -404,15 +408,28 @@ def update(report, path):
     return 0
 
 
+def main(arguments):
+    if len(arguments) < 4 or len(arguments) > 5 or arguments[1] not in ("check", "update"):
+        stop(USAGE)
+    strictness = arguments[4] if len(arguments) == 5 else "strict"
+    if strictness not in ("strict", "lenient"):
+        stop(USAGE)
+    if arguments[1] == "check":
+        return check(arguments[2], arguments[3], strictness)
+    return update(arguments[2], arguments[3])
+
+
 # A line holds what the report holds, for mutmut the code of the project with whatever letters its
 # texts have. A letter the console of the platform cannot show is printed as its number: the error
-# Python raises otherwise would end a check with 1, the code of a difference.
-sys.stdout.reconfigure(errors="backslashreplace")
-if len(sys.argv) < 4 or len(sys.argv) > 5 or sys.argv[1] not in ("check", "update"):
-    stop(USAGE)
-strictness = sys.argv[4] if len(sys.argv) == 5 else "strict"
-if strictness not in ("strict", "lenient"):
-    stop(USAGE)
-if sys.argv[1] == "check":
-    sys.exit(check(sys.argv[2], sys.argv[3], strictness))
-sys.exit(update(sys.argv[2], sys.argv[3]))
+# Python raises otherwise would end a check with 1, the code of a difference. That holds for the two
+# ways Python deals with such a letter by itself, strict and surrogateescape; what the caller asked
+# for instead (PYTHONIOENCODING) stays, and a process without a standard output has none to set.
+if getattr(sys.stdout, "errors", None) in ("strict", "surrogateescape"):
+    sys.stdout.reconfigure(errors="backslashreplace")
+try:
+    code = main(sys.argv)
+except Exception:
+    # 1 is the code of a difference, and Python would end with it here
+    traceback.print_exc()
+    stop("mutation-ratchet.py: stopped by an error it does not expect, shown above")
+sys.exit(code)

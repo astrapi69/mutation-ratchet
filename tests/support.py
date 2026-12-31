@@ -28,15 +28,25 @@ def fixture(name):
     return os.path.join(FIXTURES, name)
 
 
-def run_script(name, *args, cwd=None, summary=None):
-    """Runs a script as `python3 -I <script> <args>` and returns the finished process.
+def environment(summary=None):
+    """The environment of the step without GITHUB_STEP_SUMMARY, or with it set to summary.
 
-    GitHub Actions sets GITHUB_STEP_SUMMARY for every step, the step that runs these tests
-    included; the run gets the environment without it, so that no test writes to the summary of
-    that job. A test that gives summary sets the variable to it.
+    GitHub Actions sets the variable for every step, the step that runs these tests included; a
+    run of the script gets the environment without it, so that no test writes to the summary of
+    that job.
     """
     env = {key: value for key, value in os.environ.items() if key != SUMMARY}
     if summary is not None:
         env[SUMMARY] = summary
+    return env
+
+
+def run_script(name, *args, cwd=None, summary=None, errors=None):
+    """Runs a script as `python3 -I <script> <args>` and returns the finished process.
+
+    A test that gives summary sets GITHUB_STEP_SUMMARY to it. errors says how the output of the
+    script is read where it holds bytes that are no text of the platform; without it such bytes
+    fail the test.
+    """
     return subprocess.run([sys.executable, "-I", os.path.join(SCRIPTS, name), *args],
-                          capture_output=True, text=True, cwd=cwd, env=env)
+                          capture_output=True, text=True, errors=errors, cwd=cwd, env=environment(summary))
