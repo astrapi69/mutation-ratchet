@@ -33,20 +33,28 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -288,6 +296,28 @@ class MutationRatchetTest
 		assertEquals(List.of(TWICE_LINE), mutantLines(target));
 	}
 
+	/**
+	 * A report that a tool has indented: every field starts with white space. The line as a whole
+	 * is stripped only at its ends, so the method, the mutator without a dot and the description
+	 * are where white space at the start of a field would show
+	 */
+	@Test
+	void whiteSpaceAtTheStartOfAFieldIsNotInTheLine()
+	{
+		Path report = write(directory.resolve("indented.xml"),
+			"<mutations><mutation detected=\"true\">"
+				+ "<mutatedClass>\n\t org.example.Twice</mutatedClass>"
+				+ "<mutatedMethod>\n\t limit</mutatedMethod>"
+				+ "<mutator>\n\t NegateConditionalsMutator</mutator>"
+				+ "<description>\u00a0 negated conditional</description>"
+				+ "</mutation></mutations>");
+		Path target = directory.resolve("indented.txt");
+
+		Scripted.update(report, target);
+
+		assertEquals(List.of(TWICE_LINE), mutantLines(target));
+	}
+
 	@Test
 	void checkNeverWritesTheFile()
 	{
@@ -419,6 +449,80 @@ class MutationRatchetTest
 		assertTrue(done.stderr().startsWith(stderrStartsWith + report + ": "), done.stderr());
 		assertEquals("", done.stdout());
 		assertContainsNot("ratchet:", done.stdout());
+	}
+
+	/**
+	 * The parser of the JDK prints a problem it finds to the standard error stream of the process
+	 * unless it is told otherwise. The core says what is wrong in its own line and nowhere else
+	 */
+	@Test
+	void aReportThatIsNotXmlLeavesTheStandardErrorStreamOfTheProcessEmpty()
+	{
+		Path report = write(directory.resolve("not-xml.xml"), "<mutations><mutation");
+		PrintStream before = System.err;
+		ByteArrayOutputStream printed = new ByteArrayOutputStream();
+		Done done;
+		System.setErr(new PrintStream(printed, true, StandardCharsets.UTF_8));
+		try
+		{
+			done = check(report);
+		}
+		finally
+		{
+			System.setErr(before);
+		}
+
+		assertEquals(Outcome.CANNOT_WORK, done.outcome());
+		assertTrue(done.stderr().startsWith("cannot read the report " + report + ": "),
+			done.stderr());
+		assertEquals("", printed.toString(StandardCharsets.UTF_8));
+	}
+
+	/**
+	 * A report its user may not read. Windows has no such permissions of a file, and the user root
+	 * reads every file
+	 */
+	@Test
+	@DisabledOnOs(OS.WINDOWS)
+	void aReportThatMayNotBeReadCannotWork() throws IOException
+	{
+		Path report = Files.copy(fixture("all-detected.xml"), directory.resolve("locked.xml"));
+		Files.setPosixFilePermissions(report, Set.of());
+		Done done;
+		try
+		{
+			assumeFalse(Files.isReadable(report), "needs a file its user cannot read");
+			done = check(report);
+		}
+		finally
+		{
+			Files.setPosixFilePermissions(report, PosixFilePermissions.fromString("rw-------"));
+		}
+
+		assertEquals(Outcome.CANNOT_WORK, done.outcome());
+		assertEquals("cannot read the report " + report + ": access denied\n", done.stderr());
+		assertEquals("", done.stdout());
+	}
+
+	/**
+	 * Where the core has no words of its own for what went wrong, the reason is the message of the
+	 * JDK, in the words of the platform, and not the name of the exception. A directory in the
+	 * place of the report is such a case; on Windows it is an access the platform denies
+	 */
+	@Test
+	void theReasonOfAReportThatIsADirectoryIsNotTheNameOfAnException() throws IOException
+	{
+		Path report = Files.createDirectory(directory.resolve("a-directory.xml"));
+		String start = "cannot read the report " + report + ": ";
+
+		Done done = check(report);
+
+		assertEquals(Outcome.CANNOT_WORK, done.outcome());
+		assertTrue(done.stderr().startsWith(start), done.stderr());
+		String reason = done.stderr().substring(start.length()).strip();
+		assertFalse(reason.isEmpty(), done.stderr());
+		assertFalse(reason.matches("\\w*(Exception|Error)"), done.stderr());
+		assertEquals("", done.stdout());
 	}
 
 	@Test
