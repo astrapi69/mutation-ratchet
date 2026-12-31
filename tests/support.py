@@ -33,25 +33,39 @@ def fixture(name):
     return os.path.join(FIXTURES, name)
 
 
-def environment(summary=None):
+def of_github_actions(name):
+    """Whether GitHub Actions sets a variable of this name by default.
+
+    Its default variables are CI and those named GITHUB_* and RUNNER_*
+    (https://docs.github.com/en/actions/reference/workflows-and-actions/variables, read
+    2026-12-31).
+    """
+    return name == "CI" or name.startswith(("GITHUB_", "RUNNER_"))
+
+
+def environment(summary=None, github_actions=True):
     """The environment of the step without GITHUB_STEP_SUMMARY, or with it set to summary.
 
     GitHub Actions sets the variable for every step, the step that runs these tests included; a
     run of the script gets the environment without it, so that no test writes to the summary of
-    that job.
+    that job. Without github_actions the environment holds none of the default variables of
+    GitHub Actions either: what a run on a developer's machine or in another CI finds.
     """
-    env = {key: value for key, value in os.environ.items() if key != SUMMARY}
+    env = {key: value for key, value in os.environ.items()
+           if key != SUMMARY and (github_actions or not of_github_actions(key))}
     if summary is not None:
         env[SUMMARY] = summary
     return env
 
 
-def run_script(name, *args, cwd=None, summary=None, errors=None):
+def run_script(name, *args, cwd=None, summary=None, errors=None, github_actions=True):
     """Runs a script as `python3 -I <script> <args>` and returns the finished process.
 
     A test that gives summary sets GITHUB_STEP_SUMMARY to it. errors says how the output of the
     script is read where it holds bytes that are no text of the platform; without it such bytes
-    fail the test.
+    fail the test. Without github_actions the script runs without the default variables of GitHub
+    Actions, see environment.
     """
     return subprocess.run([sys.executable, "-I", os.path.join(SCRIPTS, name), *args],
-                          capture_output=True, text=True, errors=errors, cwd=cwd, env=environment(summary))
+                          capture_output=True, text=True, errors=errors, cwd=cwd,
+                          env=environment(summary, github_actions))
