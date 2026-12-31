@@ -516,6 +516,26 @@ class ConformanceWithTheScriptTest
 		sameCheck(0, report, target());
 	}
 
+	/**
+	 * Every field starts with the code point, as in a report that a tool has indented. The mutator
+	 * has no dot, so nothing before its name is cut
+	 */
+	@Test
+	void whiteSpaceAtTheStartOfEveryFieldOfAReport()
+	{
+		StringBuilder mutations = new StringBuilder();
+		for (int codePoint : IN_A_REPORT)
+		{
+			String it = reference(codePoint);
+			mutations.append(mutation(true, it + "org.example.C" + Integer.toHexString(codePoint),
+				it + "m", it + "M", it + "d"));
+		}
+		Path report = file("report.xml", document(mutations.toString()));
+
+		sameUpdate(0, report, target());
+		sameCheck(0, report, target());
+	}
+
 	/** The line has no white space at its ends, so the check right after the update passes */
 	@Test
 	void aFirstAndALastFieldWithoutText()
