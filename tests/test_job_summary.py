@@ -202,8 +202,10 @@ class JobSummaryTest(unittest.TestCase):
     # outside GitHub Actions
 
     def test_the_variable_alone_writes_the_section_outside_github_actions_too(self):
+        # the first run has what tells of GitHub Actions wherever these tests run, on a developer's machine too
+        of_a_step = {"CI": "true", "GITHUB_ACTIONS": "true"}
         for report, exit_code in (("all-detected.xml", 0), ("test-class-deleted.xml", 1)):
-            with self.subTest(report=report):
+            with self.subTest(report=report), mock.patch.dict(os.environ, of_a_step):
                 step = os.path.join(self.directory.name, report + ".step.md")
                 elsewhere = os.path.join(self.directory.name, report + ".elsewhere.md")
                 in_a_step = self.check(fixture(report), summary=step)
@@ -211,6 +213,7 @@ class JobSummaryTest(unittest.TestCase):
                 done = run_script("mutation-ratchet.py", "check", fixture(report), self.baseline,
                                   summary=elsewhere, github_actions=False)
 
+                self.assertEqual(exit_code, in_a_step.returncode, in_a_step.stdout + in_a_step.stderr)
                 self.assertEqual(exit_code, done.returncode, done.stdout + done.stderr)
                 self.assertTrue(read(elsewhere).startswith("### Mutation ratchet: check, strict\n\n"),
                                 read(elsewhere))
@@ -247,13 +250,19 @@ class JobSummaryTest(unittest.TestCase):
 
     def test_a_summary_in_a_folder_that_is_missing_is_not_written_either(self):
         missing = os.path.join(self.directory.name, "missing", "summary.md")
+        said = "cannot write the job summary " + missing + ": "
+        for report, exit_code in (("all-detected.xml", 0), ("test-class-deleted.xml", 1)):
+            with self.subTest(report=report):
+                plain = run_script("mutation-ratchet.py", "check", fixture(report), self.baseline)
 
-        done = self.check(fixture("test-class-deleted.xml"), summary=missing)
+                done = self.check(fixture(report), summary=missing)
 
-        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
-        self.assertIn("cannot write the job summary " + missing + ": ", done.stderr)
-        self.assertNotIn("Traceback", done.stderr)
-        self.assertFalse(os.path.exists(os.path.dirname(missing)))
+                self.assertEqual(exit_code, done.returncode, done.stdout + done.stderr)
+                self.assertEqual(plain.stdout, done.stdout)
+                errors = done.stderr.splitlines(keepends=True)
+                self.assertEqual(1, sum(line.startswith(said) for line in errors), done.stderr)
+                self.assertEqual(plain.stderr, "".join(line for line in errors if not line.startswith(said)))
+                self.assertFalse(os.path.exists(os.path.dirname(missing)))
 
     def test_a_check_that_cannot_work_writes_no_summary(self):
         done = self.check(fixture("all-detected.xml"), os.path.join(self.directory.name, "missing.txt"))
