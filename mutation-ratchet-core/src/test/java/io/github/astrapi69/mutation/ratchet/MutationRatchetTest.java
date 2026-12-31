@@ -837,16 +837,52 @@ class MutationRatchetTest
 	}
 
 	@Test
-	void withJobSummaryFromEndsWithAnExceptionWhereTheVariableNamesNoPath()
+	void aJobSummaryNamedByNoPathIsSaidAndChangesNothingElse()
 	{
-		MutationRatchet ratchet = new MutationRatchet(path -> path, line -> {
-		}, line -> {
-		});
+		// the JDK has no path for the name, which the ratchet is to take as it takes a file it
+		// cannot write
+		assertThrows(InvalidPathException.class, () -> Path.of(NO_PATH));
+		for (String report : List.of("all-detected.xml", "test-class-deleted.xml"))
+		{
+			List<String> plainOut = new ArrayList<>();
+			List<String> plainErr = new ArrayList<>();
+			List<String> out = new ArrayList<>();
+			List<String> err = new ArrayList<>();
+			Outcome plain = new MutationRatchet(path -> path, plainOut::add, plainErr::add)
+				.check(fixture(report), baseline);
 
-		// pins the defect: a summary that cannot be written is to change nothing, and here the
-		// call ends before the check, with an exception that neither plugin catches
-		assertThrows(InvalidPathException.class,
-			() -> ratchet.withJobSummaryFrom(Map.of("GITHUB_STEP_SUMMARY", NO_PATH)));
+			Outcome outcome = new MutationRatchet(path -> path, out::add, err::add)
+				.withJobSummaryFrom(Map.of("GITHUB_STEP_SUMMARY", NO_PATH))
+				.check(fixture(report), baseline);
+
+			assertEquals(plain, outcome, report);
+			assertEquals(plainOut, out, report);
+			assertEquals(plainErr.size() + 1, err.size(), err.toString());
+			assertEquals(plainErr, err.subList(0, plainErr.size()), report);
+			assertTrue(err.get(plainErr.size())
+				.startsWith("cannot write the job summary " + NO_PATH + ": "), err.toString());
+		}
+	}
+
+	@Test
+	void aJobSummaryNamedByNoPathIsSaidByUpdateAndNotByACallThatCannotWork()
+	{
+		List<String> out = new ArrayList<>();
+		List<String> err = new ArrayList<>();
+		MutationRatchet ratchet = new MutationRatchet(path -> path, out::add, err::add)
+			.withJobSummaryFrom(Map.of("GITHUB_STEP_SUMMARY", NO_PATH));
+
+		assertEquals(Outcome.CANNOT_WORK,
+			ratchet.check(fixture("all-detected.xml"), directory.resolve("missing.txt")));
+		assertEquals(0, count(String.join("\n", err), "cannot write the job summary"),
+			err.toString());
+		err.clear();
+
+		assertEquals(Outcome.OK, ratchet.update(fixture("new-tested-code.xml"), baseline));
+		assertEquals(1, err.size(), err.toString());
+		assertTrue(err.get(0).startsWith("cannot write the job summary " + NO_PATH + ": "),
+			err.toString());
+		assertEquals(18, mutantLines(baseline).size());
 	}
 
 	// what a caller has to give

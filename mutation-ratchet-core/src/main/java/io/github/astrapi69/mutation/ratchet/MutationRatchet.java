@@ -30,6 +30,7 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -131,6 +132,12 @@ public final class MutationRatchet
 	private final Path jobSummary;
 
 	/**
+	 * A job summary that is asked for and has no file to go to, as its name and the reason: the
+	 * name is no path of this platform. Null where there is a file or no summary is asked for
+	 */
+	private final String noJobSummary;
+
+	/**
 	 * A ratchet that prints to the given places and names the given call for a rewrite, with the
 	 * default strictness {@link Strictness#STRICT}
 	 *
@@ -178,17 +185,18 @@ public final class MutationRatchet
 	public MutationRatchet(UnaryOperator<String> rewriteCall, Consumer<String> out,
 		Consumer<String> err, Strictness strictness)
 	{
-		this(rewriteCall, out, err, strictness, null);
+		this(rewriteCall, out, err, strictness, null, null);
 	}
 
 	private MutationRatchet(UnaryOperator<String> rewriteCall, Consumer<String> out,
-		Consumer<String> err, Strictness strictness, Path jobSummary)
+		Consumer<String> err, Strictness strictness, Path jobSummary, String noJobSummary)
 	{
 		this.rewriteCall = Objects.requireNonNull(rewriteCall, "rewriteCall");
 		this.out = Objects.requireNonNull(out, "out");
 		this.err = Objects.requireNonNull(err, "err");
 		this.strictness = Objects.requireNonNull(strictness, "strictness");
 		this.jobSummary = jobSummary;
+		this.noJobSummary = noJobSummary;
 	}
 
 	/**
@@ -208,7 +216,7 @@ public final class MutationRatchet
 	public MutationRatchet withJobSummary(Path jobSummary)
 	{
 		return new MutationRatchet(rewriteCall, out, err, strictness,
-			Objects.requireNonNull(jobSummary, "jobSummary"));
+			Objects.requireNonNull(jobSummary, "jobSummary"), null);
 	}
 
 	/**
@@ -216,7 +224,9 @@ public final class MutationRatchet
 	 * {@code GITHUB_STEP_SUMMARY} names in the given environment, as GitHub Actions sets it for
 	 * every step; this ratchet itself where the variable is missing or empty, as outside GitHub
 	 * Actions. The rule is the script's, and the plugins pass {@link System#getenv()} when their
-	 * task or goal runs
+	 * task or goal runs. A value that is no path of this platform, as a name with a question mark
+	 * is none on Windows, is a summary that cannot be written: it is said on the error output where
+	 * the summary would have been written, and changes nothing else
 	 *
 	 * @param environment
 	 *            the environment variables
@@ -228,7 +238,20 @@ public final class MutationRatchet
 	public MutationRatchet withJobSummaryFrom(Map<String, String> environment)
 	{
 		String file = Objects.requireNonNull(environment, "environment").get(JOB_SUMMARY);
-		return file == null || file.isEmpty() ? this : withJobSummary(Path.of(file));
+		if (file == null || file.isEmpty())
+		{
+			return this;
+		}
+		try
+		{
+			return withJobSummary(Path.of(file));
+		}
+		catch (InvalidPathException e)
+		{
+			// the message of the JDK repeats the name, which the line already holds
+			return new MutationRatchet(rewriteCall, out, err, strictness, null,
+				file + ": " + e.getReason());
+		}
 	}
 
 	/**
@@ -413,7 +436,7 @@ public final class MutationRatchet
 		String rewrite = rewriteCall.apply(path.toString());
 		out.accept(
 			"ratchet: if this is the intended state, rewrite the file and commit it: " + rewrite);
-		if (jobSummary != null)
+		if (jobSummary != null || noJobSummary != null)
 		{
 			StringBuilder text = new StringBuilder(heading).append(counts);
 			if (strictness == Strictness.LENIENT)
@@ -511,6 +534,11 @@ public final class MutationRatchet
 	/** Appends the text to the job summary, if there is one */
 	private void summarise(String text)
 	{
+		if (noJobSummary != null)
+		{
+			err.accept("cannot write the job summary " + noJobSummary);
+			return;
+		}
 		if (jobSummary == null)
 		{
 			return;
