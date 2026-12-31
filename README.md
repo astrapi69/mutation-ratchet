@@ -426,7 +426,9 @@ shop.price_calculator | PriceCalculator.total | if quantity >= 10: => if quantit
   folder the tests build, not on one of mutmut.
 - What the line holds is code. When the code a mutant changes is itself edited, a variable renamed in that line for
   example, its mutants show as `gone from the report` and `new and detected`, as the mutants of a renamed method do
-  with PIT.
+  with PIT. An edit beside a change can do the same to a mutant that takes lines away: where the lines before and
+  behind the removed ones start alike, two `case` heads over several lines for example, the neighbour decides which of
+  them the line shows.
 - A comment is no code and no part of the line: one that is added or edited at the end of a line leaves the lines of
   the mutants that change it as they are.
 - One blank stands wherever white space stands, inside a text of the code too: `"a    b"` is `"a b"` in the line.
