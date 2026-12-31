@@ -36,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -72,6 +73,12 @@ class MutationRatchetTest
 		PRICE + "totalWithShipping | PrimitiveReturnsMutator | replaced int return with 0 for "
 			+ "io/github/astrapi69/mutantenjagd/PriceCalculator::totalWithShipping");
 	static final String TWICE_LINE = "org.example.Twice | limit | NegateConditionalsMutator | negated conditional";
+
+	/**
+	 * A name that is no path on any platform, for its NUL character; on Windows a name with a
+	 * question mark is none either, and an environment variable can hold that one
+	 */
+	static final String NO_PATH = "step\0summary.md";
 
 	@TempDir
 	Path directory;
@@ -827,6 +834,19 @@ class MutationRatchetTest
 
 		assertSame(ratchet, ratchet.withJobSummaryFrom(Map.of()));
 		assertSame(ratchet, ratchet.withJobSummaryFrom(Map.of("GITHUB_STEP_SUMMARY", "")));
+	}
+
+	@Test
+	void withJobSummaryFromEndsWithAnExceptionWhereTheVariableNamesNoPath()
+	{
+		MutationRatchet ratchet = new MutationRatchet(path -> path, line -> {
+		}, line -> {
+		});
+
+		// pins the defect: a summary that cannot be written is to change nothing, and here the
+		// call ends before the check, with an exception that neither plugin catches
+		assertThrows(InvalidPathException.class,
+			() -> ratchet.withJobSummaryFrom(Map.of("GITHUB_STEP_SUMMARY", NO_PATH)));
 	}
 
 	// what a caller has to give
