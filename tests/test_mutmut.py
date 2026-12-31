@@ -29,9 +29,11 @@ HEADER = [
 NO_TESTS = "report: %d of the mutants that are not detected have no test (mutmut: no tests)"
 INTERRUPTED = ("report: %d of the mutants that are not detected were interrupted "
                "(mutmut: check was interrupted by user)")
+# What the reader says of a result file that names a mutant its source file does not hold
+FROM_AN_EMPTY_FOLDER = "; if mutmut went on in the folder of an earlier run, start it from an empty folder"
 NOT_FINISHED = ("the report %s is not finished: %d of 3 mutants are not checked; run mutmut again, from an empty "
                 "folder if it leaves them unchecked\n")
-PASSED = "ratchet: the detected mutants of the report are the lines of mutation-baseline.txt"
+PASSED ="ratchet: the detected mutants of the report are the lines of mutation-baseline.txt"
 INTENDED = "ratchet: if this is the intended state, rewrite the file and commit it: "
 
 # The head of a file as mutmut 3.10.0 writes it; nothing of it is run here
@@ -52,7 +54,9 @@ RETURN = LIMIT.replace("return 10", "return 11")
 BOUNDARY_LINE = "tools.sample | limit | if number < 10: => if number <= 10:"
 ELEVEN_LINE = "tools.sample | limit | if number < 10: => if number < 11:"
 RETURN_LINE = "tools.sample | limit | return 10 => return 11"
-TWICE = """def NAME(number):
+# The line of a mutant that is its function unchanged
+UNCHANGED_LINE = "tools.sample | limit | =>"
+TWICE ="""def NAME(number):
     if number < 10:
         return 10
     if number > 99:
@@ -300,6 +304,115 @@ class FoldersOfMutmutTest(InADirectory):
             self.assertIn("new and detected, not in the file: " + line + "\n", done.stdout)
         self.assertIn("ratchet: 0 no longer detected, 6 gone from the report, 6 new and detected\n", done.stdout)
 
+    def test_a_new_line_in_front_of_the_others_leaves_the_lines_of_the_mutants_behind_it(self):
+        """mutmut 3.10.0 numbers the mutants of a function in the order of its code: with a line in
+        front of the others, the nine mutants of total are the numbers 3 to 11. Their lines are the
+        lines of the file, and only the two mutants of the new line are new."""
+        folder = folder_of_mutmut("new-line-in-front")
+        with open(os.path.join(folder, "shop", "price_calculator.py.meta"), encoding="utf-8") as handle:
+            self.assertIn("shop.price_calculator.x\u01c1PriceCalculator\u01c1total__mutmut_11",
+                          json.load(handle)["exit_code_by_key"])
+
+        done = self.check(folder)
+
+        self.assertEqual(1, done.returncode)
+        new = "new and detected, not in the file: " + SHOP + "PriceCalculator.total | quantity = abs(quantity) => "
+        self.assertEqual("report: 20 of 20 mutants detected (100%)\n"
+                         "mutation-baseline.txt: 18 detected mutants\n"
+                         + new + "quantity = None\n"
+                         + new + "quantity = abs(None)\n"
+                         "ratchet: 0 no longer detected, 0 gone from the report, 2 new and detected\n"
+                         + INTENDED + REWRITE % self.file + "\n", done.stdout)
+        self.assertEqual(0, self.check(folder, self.file, "lenient").returncode)
+
+    def test_a_comment_at_the_end_of_a_changed_line_is_no_part_of_the_line(self):
+        """Only a comment was added, at the end of a line that two mutants change. No code changed,
+        so the lines are those of the file."""
+        folder = folder_of_mutmut("comment-added")
+        self.assertIn(b"        if quantity > 10:  # from ten pieces on\n",
+                      read_bytes(os.path.join(folder, "shop", "price_calculator.py")))
+
+        done = self.check(folder)
+
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertEqual("report: 18 of 18 mutants detected (100%)\n"
+                         "mutation-baseline.txt: 18 detected mutants\n" + PASSED + "\n", done.stdout)
+
+    def test_a_deleted_source_file_stays_in_the_folder_mutmut_went_on_in(self):
+        """mutmut 3.10.0 takes nothing out of its folder: a source file and its tests were deleted in
+        the project, and its copy and its result file are still there. mutmut itself counted 16
+        mutants in that run; the folder says 18, all detected. Only a run that starts from an empty
+        folder is free of what an earlier run left."""
+        folder = folder_of_mutmut("source-file-deleted")
+        self.assertTrue(os.path.exists(os.path.join(folder, "shop", "age_check.py.meta")))
+
+        done = self.check(folder)
+
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn("report: 18 of 18 mutants detected (100%)\n", done.stdout)
+
+    def test_a_source_file_that_is_no_longer_mutated_leaves_a_result_file_without_its_functions(self):
+        """The file was taken out of the mutation (do_not_mutate) after a run. mutmut 3.10.0 then
+        writes the plain source file over its copy and leaves the result file of the earlier run
+        beside it. The reader says which mutant it misses and what frees the folder of it."""
+        folder = folder_of_mutmut("file-excluded-later")
+        source = os.path.join(folder, "shop", "age_check.py")
+        self.assertNotIn(b"mutmut", read_bytes(source))
+        before = read_bytes(self.file)
+
+        for command in (self.check, self.update):
+            with self.subTest(command=command.__name__):
+                done = command(folder, self.file)
+
+                self.assertEqual((2, ""), (done.returncode, done.stdout))
+                self.assertEqual("cannot read the report %s: %s holds no function for the mutant "
+                                 "shop.age_check.x_is_adult__mutmut_1%s\n" % (folder, source, FROM_AN_EMPTY_FOLDER),
+                                 done.stderr)
+        self.assertEqual(before, read_bytes(self.file))
+
+    def test_update_writes_the_file_that_was_made_by_hand_for_the_shapes_of_code_the_sample_lacks(self):
+        """A function in the __init__.py of the package, a function with more than nine mutants, the
+        same line twice in one function with only one of the two detected, two mutants of one
+        function that are the same code, a call over several lines with a comment in it, two classes
+        with a method of the same name, a static method and a class method."""
+        done = self.update(folder_of_mutmut("more-shapes"))
+
+        self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+        self.assertEqual("report: 71 of 75 mutants detected (95%)\n"
+                         "written.txt: written with 71 detected mutants\n", done.stdout)
+        self.assertEqual(read(fixture(os.path.join("mutmut", "more-shapes.baseline.txt"))), read(self.written))
+
+    def test_a_mutant_mutmut_wrote_without_a_change_is_a_mutant_of_the_report_that_is_not_detected(self):
+        """mutmut 3.10.0 adds one to a number, and a float as large as 6.02214076e+23 is the same
+        number after that: the second mutant of molecules is the function as it is, and it survived.
+        The copy holds the line three times, in the function, in its original and in that mutant."""
+        folder = folder_of_mutmut("more-shapes")
+        self.assertEqual(3, read_bytes(os.path.join(folder, "shop", "parcel.py"))
+                         .count(b"    return moles * 6.02214076e+23\n"))
+        shutil.copy(fixture(os.path.join("mutmut", "more-shapes.baseline.txt")), self.file)
+
+        done = self.check(folder)
+
+        self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+        self.assertEqual("report: 71 of 75 mutants detected (95%)\n"
+                         "mutation-baseline.txt: 71 detected mutants\n" + PASSED + "\n", done.stdout)
+        self.assertNotIn("shop.parcel | molecules | =>", mutant_lines(self.file))
+
+    def test_a_function_whose_name_python_reads_in_another_form_is_found_in_the_folder_of_mutmut(self):
+        """The function is named with the letter U+00B5, which Python reads as U+03BC (the form NFKC
+        of a name). mutmut 3.10.0 keeps the name as the source file writes it and finds no test for
+        the function; the reader finds the function."""
+        folder = folder_of_mutmut("name-in-another-form")
+        with open(os.path.join(folder, "shop", "units.py.meta"), encoding="utf-8") as handle:
+            self.assertEqual({"shop.units.x_\u00b5g__mutmut_1": 33, "shop.units.x_\u00b5g__mutmut_2": 33},
+                             json.load(handle)["exit_code_by_key"])
+
+        done = self.check(folder)
+
+        self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+        self.assertEqual("report: 18 of 20 mutants detected (90%)\n" + NO_TESTS % 2 + "\n"
+                         "mutation-baseline.txt: 18 detected mutants\n" + PASSED + "\n", done.stdout)
+
     def test_a_mutant_that_interrupts_its_test_run_is_not_detected_and_counted_in_a_line_of_its_own(self):
         """A mutant of this folder makes its test raise KeyboardInterrupt. mutmut 3.10.0 gave it the
         exit code 2 (check was interrupted by user), and a second run in the same folder left the 2
@@ -376,6 +489,28 @@ class MutmutTest(InADirectory):
         done = self.check(folder, self.baseline(BOUNDARY_LINE, ELEVEN_LINE))
 
         self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+
+    def test_check_reads_a_folder_whose_files_end_their_lines_with_a_carriage_return_alone(self):
+        """Python knows three ends of a line, and the carriage return alone is one of them."""
+        folder = self.sample()
+        with open(os.path.join(folder, "tools", "sample.py"), "wb") as handle:
+            handle.write((HEAD + variants("x_limit", [LIMIT, BOUNDARY, ELEVEN, RETURN])).replace("\n", "\r")
+                         .encode("utf-8"))
+
+        done = self.check(folder, self.baseline(BOUNDARY_LINE, ELEVEN_LINE))
+
+        self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+
+    def test_check_reads_a_source_file_that_starts_with_a_byte_order_mark(self):
+        folder = self.sample()
+        commented = LIMIT.replace("return 10", "return 10  # at most")
+        with open(os.path.join(folder, "tools", "sample.py"), "wb") as handle:
+            handle.write(b"\xef\xbb\xbf" + (HEAD + variants("x_limit", [commented, BOUNDARY, ELEVEN, RETURN]))
+                         .encode("utf-8"))
+
+        done = self.check(folder, self.baseline(BOUNDARY_LINE, ELEVEN_LINE))
+
+        self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
 
     # check: what differs
 
@@ -535,6 +670,20 @@ class MutmutTest(InADirectory):
                           "ratchet: 1 no longer detected, 1 gone from the report, 0 new and detected"],
                          done.stdout.splitlines()[2:5])
 
+    def test_a_loss_is_hidden_when_the_other_mutant_with_the_same_line_is_newly_detected_in_the_same_run(self):
+        """The limit of a line that holds no place: two mutants that change the same line of one
+        function in the same way are counted, not told apart. When one of them is no longer detected
+        and the other one is detected for the first time in the same run, the count is what it was,
+        and check passes. A place in the line would show that swap, and would make new mutants of
+        both whenever a third such line is put in front of them."""
+        self.assertEqual(0, self.update(self.twice(1, 0)).returncode)
+        self.assertEqual([TWICE_LINE], mutant_lines(self.written))
+
+        done = self.check(self.twice(0, 1), self.written)
+
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertEqual("report: 1 of 2 mutants detected (50%)", done.stdout.splitlines()[0])
+
     # the line of a mutant
 
     def test_the_line_of_a_mutant_is_its_module_its_function_and_the_lines_it_changes(self):
@@ -660,6 +809,92 @@ class MutmutTest(InADirectory):
         self.assertEqual(
             ["tools.sample | wait | return await later(number + 1) => return await later(number - 1)"],
             self.lines_of({"tools/sample.py": [("x_wait", [wait, wait.replace("+ 1", "- 1")], (1,))]}))
+
+    def test_a_comment_is_no_part_of_the_line_of_a_mutant(self):
+        """A comment is no code. One that is added or edited at the end of a line would otherwise
+        make new mutants of all that change the line."""
+        commented = LIMIT.replace("number < 10:", "number < 10:  # below the limit")
+        self.assertEqual(
+            [BOUNDARY_LINE],
+            self.lines_of({"tools/sample.py": [
+                ("x_limit", [commented, commented.replace("number < 10", "number <= 10")], (1,))]}))
+
+    def test_a_comment_between_the_lines_of_a_change_is_no_part_of_it_either(self):
+        call = """def NAME(one, two):
+    return total(one,
+                 # the second one
+                 two)
+"""
+        changed = call.replace("total(one,", "total(None,").replace(" two)\n", " None)\n")
+        self.assertEqual(
+            ["tools.sample | limit | return total(one, two) => return total(None, None)"],
+            self.lines_of({"tools/sample.py": [("x_limit", [call, changed], (1,))]}))
+
+    def test_a_hash_inside_a_text_is_no_comment(self):
+        text = 'def NAME():\n    return "a # b"  # the hash in the text stays\n'
+        self.assertEqual(
+            ['tools.sample | limit | return "a # b" => return "a # c"'],
+            self.lines_of({"tools/sample.py": [("x_limit", [text, text.replace('# b"', '# c"')], (1,))]}))
+
+    def test_a_comment_behind_letters_beyond_ascii_is_cut_where_it_starts(self):
+        text = 'def NAME():\n    return "Stra\u00dfe \U0001d11e b"  # \u00fcber die Stra\u00dfe\n'
+        self.assertEqual(
+            ['tools.sample | limit | return "Stra\u00dfe \U0001d11e b" => return "Stra\u00dfe \U0001d11e c"'],
+            self.lines_of({"tools/sample.py": [("x_limit", [text, text.replace('b"', 'c"')], (1,))]}))
+
+    def test_white_space_inside_a_text_is_one_blank_in_the_line(self):
+        """The line is written with one blank wherever blanks stand, so that it is read as it was
+        written. What a text holds between its words is not kept."""
+        text = 'def NAME():\n    return "a    b"\n'
+        self.assertEqual(
+            ['tools.sample | limit | return "a b" => return "a c"'],
+            self.lines_of({"tools/sample.py": [("x_limit", [text, text.replace('b"', 'c"')], (1,))]}))
+
+    def test_the_name_of_a_function_is_found_in_whichever_line_of_its_head_holds_it(self):
+        broken = "def \\\n        NAME(number):\n    return number + 1\n"
+        self.assertEqual(
+            ["tools.sample | limit | return number + 1 => return number - 1"],
+            self.lines_of({"tools/sample.py": [("x_limit", [broken, broken.replace("+ 1", "- 1")], (1,))]}))
+
+    def test_a_function_whose_own_name_holds_the_mark_of_a_mutant_keeps_its_name(self):
+        self.assertEqual(
+            ["tools.sample | limit__mutmut_1 | return 10 => return 11"],
+            self.lines_of({"tools/sample.py": [("x_limit__mutmut_1", [LIMIT, RETURN], (1,))]}))
+
+    def test_a_function_whose_name_python_reads_in_another_form_is_found(self):
+        """Python reads a name in the form NFKC: the letter U+00B5 of a keyboard is U+03BC there.
+        mutmut 3.10.0 keeps the name as the source file writes it, and so does the line."""
+        micro = "def NAME(grams):\n    return grams * 1000\n"
+        self.assertEqual(
+            ["tools.sample | \u00b5g | return grams * 1000 => return grams / 1000"],
+            self.lines_of({"tools/sample.py": [("x_\u00b5g", [micro, micro.replace("*", "/")], (1,))]}))
+
+    def test_a_mutant_that_is_its_function_unchanged_is_a_mutant_without_a_change(self):
+        """mutmut 3.10.0 writes such mutants: it adds one to a number, and a float from about 1e16 on
+        is the same number after that. No test can kill it, and it is a mutant of the report like
+        the others."""
+        folder = self.report({"tools/sample.py": [("x_limit", [LIMIT, BOUNDARY, LIMIT], (1, 0))]})
+
+        done = self.update(folder)
+
+        self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+        self.assertEqual("report: 1 of 2 mutants detected (50%)\n"
+                         "written.txt: written with 1 detected mutants\n", done.stdout)
+        self.assertEqual([BOUNDARY_LINE], mutant_lines(self.written))
+        self.assertEqual(0, self.check(folder, self.written).returncode)
+
+    def test_such_a_mutant_whose_test_run_fails_is_written_and_read_as_a_line_without_a_change(self):
+        """Its test run can still fail, by the time limit for example."""
+        folder = self.report({"tools/sample.py": [("x_limit", [LIMIT, BOUNDARY, LIMIT], (1, 36))]})
+
+        self.assertEqual(0, self.update(folder).returncode)
+
+        self.assertEqual([UNCHANGED_LINE, BOUNDARY_LINE], mutant_lines(self.written))
+        self.assertEqual(0, self.check(folder, self.written).returncode)
+        later = self.report({"tools/sample.py": [("x_limit", [LIMIT, BOUNDARY, LIMIT], (1, 0))]}, self.path("later"))
+        done = self.check(later, self.written)
+        self.assertEqual(1, done.returncode)
+        self.assertIn("no longer detected: " + UNCHANGED_LINE, done.stdout.splitlines())
 
     # which mutants are detected
 
@@ -917,7 +1152,7 @@ class MutmutTest(InADirectory):
 
                 self.assert_unreadable("%s holds %s as the exit code of tools.sample.x_limit__mutmut_2" % (meta, shown))
 
-    def test_a_mutant_under_a_name_mutmut_does_not_give_exits_with_2(self):
+    def test_a_mutant_under_a_name_that_has_not_the_parts_of_one_exits_with_2(self):
         source = os.path.join(self.sample(), "tools", "sample.py")
         for key in ("tools.sample.limit__mutmut_1", "x_limit__mutmut_1", "tools.sample.x_limit__mutmut_",
                     "tools.sample.x_limit", "tools.sample.x_limit__mutmut_orig", "tools.sample.x_limit__mutmut_1 ",
@@ -925,7 +1160,8 @@ class MutmutTest(InADirectory):
             with self.subTest(key=key):
                 self.write_meta(source, {key: 1})
 
-                self.assert_unreadable("%s.meta names the mutant %r, which is no name mutmut gives" % (source, key))
+                self.assert_unreadable("%s.meta names the mutant %r, which is no name of the form "
+                                       "<module>.x_<function>__mutmut_<number>" % (source, key))
 
     def test_a_result_file_without_its_source_file_exits_with_2(self):
         folder = self.sample()
@@ -961,14 +1197,16 @@ class MutmutTest(InADirectory):
                 source = os.path.join(self.report({"tools/sample.py": functions}), "tools", "sample.py")
                 self.write_meta(source, {key: 1})
 
-                self.assert_unreadable("%s holds no function for the mutant %s" % (source, key))
+                self.assert_unreadable("%s holds no function for the mutant %s%s"
+                                       % (source, key, FROM_AN_EMPTY_FOLDER))
 
     def test_a_mutant_without_the_original_of_its_function_exits_with_2(self):
         source = os.path.join(self.folder, "tools", "sample.py")
         self.write_source(source, HEAD + BOUNDARY.replace("NAME", "x_limit__mutmut_1"))
         self.write_meta(source, {"tools.sample.x_limit__mutmut_1": 1})
 
-        self.assert_unreadable("%s holds no function for the mutant tools.sample.x_limit__mutmut_1" % source)
+        self.assert_unreadable("%s holds no function for the mutant tools.sample.x_limit__mutmut_1%s"
+                               % (source, FROM_AN_EMPTY_FOLDER))
 
     def test_a_name_that_is_no_function_is_not_taken_for_one(self):
         source = os.path.join(self.folder, "tools", "sample.py")
@@ -978,14 +1216,45 @@ class MutmutTest(InADirectory):
             with self.subTest(number=number):
                 self.write_meta(source, {"tools.sample.x_limit__mutmut_%d" % number: 1})
 
-                self.assert_unreadable("%s holds no function for the mutant tools.sample.x_limit__mutmut_%d"
-                                       % (source, number))
+                self.assert_unreadable("%s holds no function for the mutant tools.sample.x_limit__mutmut_%d%s"
+                                       % (source, number, FROM_AN_EMPTY_FOLDER))
 
-    def test_a_mutant_that_is_its_function_unchanged_exits_with_2(self):
-        folder = self.report({"tools/sample.py": [("x_limit", [LIMIT, BOUNDARY, LIMIT], (1, 1))]})
+    def test_a_result_file_nested_deeper_than_python_follows_exits_with_2(self):
+        meta = os.path.join(self.sample(), "tools", "sample.py.meta")
+        self.write_source(meta, "[" * 100000)
 
-        self.assert_unreadable("%s: the mutant tools.sample.x_limit__mutmut_2 is its function unchanged"
-                               % os.path.join(folder, "tools", "sample.py"))
+        done = self.check(self.folder, self.baseline(BOUNDARY_LINE))
+
+        self.assertEqual((2, ""), (done.returncode, done.stdout))
+        self.assertTrue(done.stderr.startswith("cannot read the report %s: %s: " % (self.folder, meta)), done.stderr)
+
+    def test_what_python_warns_of_in_the_code_of_the_project_is_not_said(self):
+        """Python warns of a backslash in a text that it does not know, and it would do so for every
+        copy of the function. The reader reads the report and leaves the code to the project."""
+        text = 'def NAME():\n    return "a\\d"\n'
+        folder = self.report({"tools/sample.py": [("x_digits", [text, text.replace('"a', '"b')], (1,))]})
+
+        done = self.update(folder)
+
+        self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+        self.assertEqual(['tools.sample | digits | return "a\\d" => return "b\\d"'], mutant_lines(self.written))
+
+    @unittest.skipIf(os.name == "nt" or os.geteuid() == 0, "needs a folder its user cannot read")
+    def test_a_folder_below_it_that_cannot_be_read_exits_with_2(self):
+        """Its mutants would otherwise be missing from the report without a word, and a lenient
+        check would pass."""
+        folder = self.report({"tools/sample.py": [("x_limit", [LIMIT, BOUNDARY, ELEVEN, RETURN], (1, 1, 0))],
+                              "locked/sample.py": [("x_limit", [LIMIT, RETURN], (1,))]})
+        locked = os.path.join(folder, "locked")
+        os.chmod(locked, 0)
+        self.addCleanup(os.chmod, locked, 0o700)
+        file = self.baseline(BOUNDARY_LINE, ELEVEN_LINE)
+
+        for done in (self.check(folder, file), self.check(folder, file, "lenient"), self.update(folder, file)):
+            self.assertEqual((2, ""), (done.returncode, done.stdout))
+            self.assertTrue(done.stderr.startswith("cannot read the report %s: " % folder), done.stderr)
+            self.assertIn("locked", done.stderr)
+        self.assertEqual([BOUNDARY_LINE, ELEVEN_LINE], mutant_lines(file))
 
     def test_update_keeps_the_file_when_a_line_cannot_be_written_as_utf_8(self):
         """A result file can name a module with a letter that no text in UTF-8 holds, as a file name

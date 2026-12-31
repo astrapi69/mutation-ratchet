@@ -11,8 +11,13 @@ Python 3.14.11, on ubuntu-latest and windows-latest): of each state the copies o
 files and their result files, as mutmut wrote them. mutmut/scenarios.sh makes the states. The
 state of the deleted test file from an empty folder is from run 52790170399 of the same day, which
 ran the script once more with that state added and wrote the same exit codes and the same copies
-for the seven states of the first run, on both platforms. The two baseline files beside them are
-written by hand, from those copies.
+for the seven states of the first run, on both platforms. Seven more states are from run
+52923011099 (2026-12-31, the same versions and platforms), which ran the script with the states
+added that the review of the reader asked for and wrote the same copies for the earlier states
+once more: a new line in front of the others, a comment added, a source file deleted, a source
+file taken out of the mutation later, the shapes of code the sample lacks, a function whose name
+Python reads in another form, and a mutant that interrupts its test run. The three baseline files
+beside the folders are written by hand, from those copies.
 """
 import os
 import subprocess

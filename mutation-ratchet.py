@@ -41,7 +41,10 @@ holds each function once as it is and once for each mutant, and beside it a resu
 there: module | function | the lines the mutant changes => what it makes of them. Neither the
 number mutmut gives a mutant nor a line number is in it: mutmut numbers the mutants of a function
 as it meets them, so a new line of code renumbers every mutant behind it, and code that moves up
-or down or is indented anew would look like new mutants.
+or down or is indented anew would look like new mutants. A comment is no part of a line, and one
+blank stands wherever white space stands, inside a text of the code too. Two mutants that change
+the same line of a function in the same way are one line twice: they are counted and not told
+apart. A mutant mutmut wrote without a change has nothing on either side of the arrow.
 
 Detected is a mutant of mutmut that was killed, ran into the time limit, failed the type check
 or made the test run crash. Not detected is one that survived, has no test, was skipped, was
@@ -54,14 +57,19 @@ function that was renamed or added while no test file changed; only a run that s
 empty folder finds their tests. update would leave such mutants out without a word, so both
 commands say how many mutants have no test whenever there is one, and how many were interrupted:
 mutmut does not check a mutant again that has a result. Accept a state only from a run that
-started from an empty folder.
+started from an empty folder; that is also the run that holds nothing of a source file that was
+deleted since.
 """
 import ast
+import io
 import json
 import os
 import re
 import sys
+import tokenize
 import traceback
+import unicodedata
+import warnings
 import xml.etree.ElementTree as ET
 from collections import Counter, namedtuple
 from pathlib import Path
@@ -114,6 +122,8 @@ NO_TESTS_NOTE = "%d of the mutants that are not detected have no test (mutmut: n
 # result and not a mutant the next run checks: mutmut 3.10.0 checks no mutant again that has one.
 INTERRUPTED = frozenset((2,))
 INTERRUPTED_NOTE = "%d of the mutants that are not detected were interrupted (mutmut: check was interrupted by user)"
+# What frees a folder of the result files an earlier run left in it
+FROM_AN_EMPTY_FOLDER = "; if mutmut went on in the folder of an earlier run, start it from an empty folder"
 
 
 def stop(message):
@@ -214,34 +224,53 @@ def exit_codes(meta):
     data = meta.read_bytes()
     try:
         content = json.loads(data)
-    except ValueError as error:
+    except (ValueError, RecursionError) as error:
         raise ValueError("%s: %s" % (meta, error)) from error
     codes = content.get("exit_code_by_key") if isinstance(content, dict) else None
     if not isinstance(codes, dict):
         raise ValueError("%s holds no exit codes (exit_code_by_key)" % meta)
     for key, code in codes.items():
         if not MUTANT.fullmatch(key):
-            raise ValueError("%s names the mutant %r, which is no name mutmut gives" % (meta, key))
+            raise ValueError("%s names the mutant %r, which is no name of the form "
+                             "<module>.x_<function>__mutmut_<number>" % (meta, key))
         if code is not None and type(code) is not int:
             raise ValueError("%s holds %r as the exit code of %s" % (meta, code, key))
     return codes
 
 
 def functions(source):
-    """The functions of a source file by their names, each as its lines without the indentation."""
+    """The functions of a source file by their names, each as its lines without their indentation
+    and without their comments.
+
+    A name is the one Python reads, which is its form NFKC. The lines are the ones Python counts:
+    a carriage return ends a line as a line feed does, with or without one behind it (The Python
+    Language Reference, 2.1.2 Physical lines), and a form feed does not.
+    """
     data = source.read_bytes()
     try:
-        tree, rows = ast.parse(data), data.decode().split("\n")
-    except (SyntaxError, ValueError) as error:
+        text = re.sub("\r\n?", "\n", data.decode("utf-8-sig"))
+        # What Python warns of in the code of the project is not the reader's to say
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            tree = ast.parse(text)
+            comments = [token.start for token in tokenize.generate_tokens(io.StringIO(text).readline)
+                        if token.type == tokenize.COMMENT]
+    except (SyntaxError, ValueError, tokenize.TokenError, RecursionError, MemoryError) as error:
         raise ValueError("%s: %s" % (source, error)) from error
+    rows = text.split("\n")
+    for row, column in comments:
+        rows[row - 1] = rows[row - 1][:column]
     return {node.name: [row.strip() for row in rows[node.lineno - 1:node.end_lineno]]
             for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
 
 
 def renamed(lines, name, function):
-    """The lines of a function with the name of the function in its first line, in the place of the
-    name mutmut gave this copy of it."""
-    return [lines[0].replace(name, function)] + lines[1:]
+    """The lines of a function with the name of the function in the place of the name mutmut gave
+    this copy of it: in the first line that holds it, which need not be the line of the def."""
+    for number, line in enumerate(lines):
+        if name in line:
+            return lines[:number] + [line.replace(name, function, 1)] + lines[number + 1:]
+    return lines
 
 
 def changed(old, new):
@@ -263,18 +292,30 @@ def mutmut_line(key, found, source):
 
     With one blank wherever blanks stand and none at its ends, as load_baseline reads a line: a
     mutant that only adds lines or only takes lines away has an empty side, and the written line
-    would otherwise not be the line that is read.
+    would otherwise not be the line that is read. Both sides are empty for a mutant that is its
+    function unchanged: mutmut 3.10.0 writes one where it adds one to a float too large to change
+    by that.
     """
     module, mangled, owner, function = MUTANT.fullmatch(key).groups()
-    original, mutant = mangled + "__mutmut_orig", key[len(module) + 1:]
-    if original not in found or mutant not in found:
-        raise ValueError("%s holds no function for the mutant %s" % (source, key))
-    old, new = renamed(found[original], original, function), renamed(found[mutant], mutant, function)
-    if old == new:
-        raise ValueError("%s: the mutant %s is its function unchanged" % (source, key))
-    before, after = changed(old, new)
+    # mutmut keeps a name as the source file writes it, Python reads it in the form NFKC
+    copies = [(copy, unicodedata.normalize("NFKC", copy))
+              for copy in (mangled + "__mutmut_orig", key[len(module) + 1:])]
+    if any(read not in found for _, read in copies):
+        raise ValueError("%s holds no function for the mutant %s%s" % (source, key, FROM_AN_EMPTY_FOLDER))
+    before, after = changed(*(renamed(found[read], copy, function) for copy, read in copies))
     name = owner + "." + function if owner else function
     return " ".join(("%s | %s | %s => %s" % (module, name, before, after)).split())
+
+
+def result_files(folder):
+    """The result files of mutmut below a folder, in the order of their paths. A folder below it
+    that cannot be listed is an error: the mutants of its files would otherwise be missing from the
+    report without a word."""
+    def refuse(error):
+        raise error
+    # mutmut 3.10.0 mutates files that end with .py and names a result file after its source file
+    return sorted(Path(directory, name) for directory, _, names in os.walk(folder, onerror=refuse)
+                  for name in names if name.endswith(".py.meta"))
 
 
 def read_mutmut(folder):
@@ -283,8 +324,7 @@ def read_mutmut(folder):
     those whose check was interrupted."""
     every, detected, unchecked, untested, interrupted = Counter(), Counter(), 0, 0, 0
     try:
-        # mutmut 3.10.0 mutates files that end with .py and names a result file after its source file
-        results = sorted(Path(folder).rglob("*.py.meta"))
+        results = result_files(folder)
         if not results:
             raise ValueError("the folder holds no result file of mutmut (<source file>.meta)")
         for meta in results:
