@@ -126,7 +126,8 @@ With Gradle and the [gradle-pitest-plugin](https://github.com/szpak/gradle-pites
 
 The output `exit-code` is 0 (no difference, or the file written), 1 (`check` found a difference) or 2 (the ratchet
 could not do its work: the report is missing, cannot be parsed or holds no mutants, the baseline file cannot be read or
-written, or the mode is wrong). The action fails on 1 and 2. With `strictness: lenient`, exit code 1 means only that a
+written, the mode is wrong, or the script met an error it does not expect, which it shows). 1 is the code of a
+difference alone. The action fails on 1 and 2. With `strictness: lenient`, exit code 1 means only that a
 previously detected mutant survives as a regression; code that was deleted or newly covered does not fail the check.
 
 The action runs `python3` with the standard library only. Its tests run on `ubuntu-latest` (an Ubuntu 26.04 image with
@@ -392,9 +393,10 @@ Or run the action once with `mode: update` and take the first file from the arti
 
 ### The line of a mutant of mutmut
 
-mutmut writes no report. What a run leaves in its folder is, for every source file, a copy that holds each function
-once as it is and once for every mutant, and beside it a result file (`<source file>.meta`) with the exit code of the
-test run of each mutant. The ratchet reads these two and nothing else of the folder.
+mutmut writes no report. What a run leaves in its folder is, for every source file it mutated, a copy that holds each
+function once as it is and once for every mutant, and beside it a result file (`<source file>.meta`) with the exit code
+of the test run of each mutant. The ratchet reads these two and nothing else of the folder. The folder also keeps the
+files of earlier runs, see [Start mutmut from an empty folder](#start-mutmut-from-an-empty-folder).
 
 The baseline file holds one line per detected mutant: `module | function | the lines the mutant changes => what it
 makes of them`. From the file of the sample project under `tests/fixtures/mutmut`:
@@ -417,13 +419,24 @@ shop.price_calculator | PriceCalculator.total | if quantity >= 10: => if quantit
   and joined by blanks. A mutant that changes the head of a function shows the head, under the name of the function; a
   method is named with its class.
 - mutmut names a mutant `shop.age_check.x_is_adult__mutmut_2`. That number is not in the line: mutmut numbers the
-  mutants of a function in the order of its code (in the fixtures the mutants 1 to 9 of `total` follow its lines), so a
-  new line in front would give every mutant behind it another number. A line number is not in it either. Code that
-  moves up or down, or is indented anew, keeps its lines.
+  mutants of a function in the order of its code. In the fixtures the nine mutants of `total` are the numbers 1 to 9,
+  and with one line put in front of the others they are the numbers 3 to 11; their lines stay the same, and only the
+  two mutants of the new line show as `new and detected`. A line number is not in the line either: code that moves up
+  or down keeps its lines, as that fixture shows. Code that is indented anew keeps them too, which is shown on a
+  folder the tests build, not on one of mutmut.
 - What the line holds is code. When the code a mutant changes is itself edited, a variable renamed in that line for
   example, its mutants show as `gone from the report` and `new and detected`, as the mutants of a renamed method do
   with PIT.
-- The same change at two places of one function is the same line twice, and it is counted: two lines in the file.
+- A comment is no code and no part of the line: one that is added or edited at the end of a line leaves the lines of
+  the mutants that change it as they are.
+- One blank stands wherever white space stands, inside a text of the code too: `"a    b"` is `"a b"` in the line.
+- The same change at two places of one function is the same line twice, and it is counted: two lines in the file. The
+  two are not told apart. When one of them is no longer detected and the other one is detected for the first time in
+  the same run, the count is what it was, and `check` passes.
+- mutmut 3.10.0 writes mutants that are their function unchanged: it adds one to a number, and a float from about 1e16
+  on is the same number after that (`6.02214076e+23` in the fixtures). No test can kill such a mutant. Its line has
+  nothing on either side of the arrow, `module | function | =>`, and it is in the file only when its test run ends as
+  a detected one does, by the time limit for example.
 
 Comment lines, empty lines and the order of the lines are treated as in a file for PIT, and `update` writes the file
 grouped by module, with the same bytes on every platform.
@@ -444,18 +457,26 @@ printed in GitHub Actions (`tests/fixtures/mutmut/status-by-exit-code.json`).
 | no tests | 5, 33 | not detected, and counted in a line of its own |
 | skipped | 34 | not detected |
 | suspicious | 35, and every code the table does not hold | not detected |
+| check was interrupted by user | 2 | not detected, and counted in a line of its own |
 | not checked | none | the run is not finished: exit code 2 |
-| check was interrupted by user | 2 | the run is not finished: exit code 2 |
 
-A folder whose run did not check every mutant ends `check` and `update` with 2, and nothing is written: run mutmut
-again.
+The fixtures hold the codes 0, 1, 2 and 33 as mutmut wrote them; the other rows rest on the table alone.
+
+A mutant whose check was interrupted is a result, not a mutant the next run checks: mutmut 3.10.0 gave the code 2 to a
+mutant whose test raises `KeyboardInterrupt`, and a second run in the same folder left it there. Both commands say how
+many such mutants there are.
+
+A folder whose run did not check every mutant ends `check` and `update` with 2, and nothing is written. By the source
+of mutmut 3.10.0 its next run checks a mutant that has no exit code; that was not measured. If a run leaves them
+unchecked, they are in a result file an earlier run left behind: start mutmut from an empty folder.
 
 ### Start mutmut from an empty folder
 
-mutmut goes on in its folder from run to run and tests again only what it takes for changed. Two runs of
-`tests/fixtures/mutmut/scenarios.sh` in GitHub Actions (52785852821 and 52790170399, mutmut 3.10.0 on Python 3.14, on
-`ubuntu-latest` and on `windows-latest` with the same exit codes) measured what that does to the ratchet. The sample
-project under `tests/fixtures/mutmut/sample` has 18 mutants, and its tests kill all of them:
+mutmut goes on in its folder from run to run, tests again only what it takes for changed and takes nothing out of
+the folder. Three runs of `tests/fixtures/mutmut/scenarios.sh` in GitHub Actions (52785852821, 52790170399 and
+52923011099, mutmut 3.10.0 on Python 3.14, on `ubuntu-latest` and on `windows-latest` with the same exit codes)
+measured what that does to the ratchet. The sample project under `tests/fixtures/mutmut/sample` has 18 mutants, and
+its tests kill all of them:
 
 | What changed in the project | In the folder mutmut went on in | From an empty folder |
 | --- | --- | --- |
@@ -463,13 +484,16 @@ project under `tests/fixtures/mutmut/sample` has 18 mutants, and its tests kill 
 | A test file was deleted | 18 of 18 detected, `check` passes: mutmut keeps its copy of the file in `mutants/tests`, and the tests in it go on killing their 2 mutants | 16 of 18 detected: the 2 mutants have no test and show as `no longer detected` |
 | New tested code was added | 25 of 25 detected: 7 show as `new and detected` | not run |
 | A function was renamed and no test file changed | 13 of 18 detected: the 5 mutants of the function get "no tests" under its new name, in a second run too | 18 of 18 detected |
+| A source file and its tests were deleted | 18 of 18 detected, `check` passes: mutmut keeps the copy and the result file of the source file, while its own summary counts 16 mutants | not run |
+| A source file was taken out of the mutation (`do_not_mutate`) | exit code 2: mutmut writes the plain source file over its copy and leaves the result file, which names mutants the copy no longer holds | not run |
+| A comment was added at the end of a line that two mutants change | 18 of 18 detected, `check` passes | 18 of 18 detected, `check` passes |
 
 So start mutmut from an empty folder wherever the result is to count. In CI a fresh checkout has no folder `mutants`,
 as long as no step restores one from a cache; locally, delete the folder before the run whose file you commit.
 
 Both commands say how many of the mutants that are not detected have no test for mutmut, in the log and in the job
-summary: `update` would otherwise leave them out without a word. The output of `check` for the renamed function, in
-the folder mutmut went on in:
+summary: `update` would otherwise leave them out without a word. They say the same of the mutants whose check was
+interrupted. The output of `check` for the renamed function, in the folder mutmut went on in:
 
 ```text
 report: 13 of 18 mutants detected (72%)
@@ -493,11 +517,21 @@ a function that was removed.
 
 - Only mutmut 3.10.0 was measured. The layout of its folder is not an interface mutmut promises, and another version
   may write another one. What the reader cannot make sense of ends with exit code 2 and the reason: a folder without a
-  result file, a result file without exit codes or with a name mutmut does not give a mutant, a mutant without its
-  function in the copy of the source file.
-- The copies are read with the parser of the Python that runs the script (its module `ast`). A copy that Python cannot
-  parse, as when the project uses newer syntax, ends with 2. The action runs the `python3` of the runner, so set up the
-  Python of the project before it.
+  result file, a folder below it that cannot be listed, a result file without exit codes or with a mutant whose name
+  is not of the form `<module>.x_<function>__mutmut_<number>`, a mutant without its function in the copy of the source
+  file. The last one is also what mutmut 3.10.0 itself leaves when a source file is taken out of the mutation.
+- By the source of mutmut 3.10.0, a function in an `__init__.py` at the top of the source paths gets a name without a
+  module, which the reader refuses in that way. That was read, not measured; the `__init__.py` of a package is read
+  (`shop | currency | ...` in the fixtures).
+- The copies are read with the parser of the Python that runs the script (its modules `ast` and `tokenize`). A copy
+  that Python cannot parse, as when the project uses newer syntax, ends with 2. The action runs the `python3` of the
+  runner, so set up the Python of the project before it.
+- A method that is defined twice in one class is one name for the reader, and it holds the mutants of both
+  definitions against the later one: the lines of the mutants of the first are then not what mutmut changed. That was
+  read in the code, not measured; linters report such a method as redefined.
+- A line has no upper length. The job summary shows at most 200 changed mutants to stay below the 1 MiB GitHub takes
+  for a step, and lines of several kilobytes each can still exceed that. GitHub then does not take the summary of the
+  step; the exit code and the log are not affected.
 - The Maven plugin, the Gradle plugin and the Java library read PIT's report only.
 - As with PIT, the file holds detected mutants only. New code without a test adds mutants that were never detected,
   and the ratchet says nothing about them.
