@@ -9,6 +9,8 @@ git are the ones a test makes.
 """
 import html
 import os
+import shlex
+import shutil
 import subprocess
 import sys
 import unittest
@@ -22,6 +24,11 @@ SCRIPT = "mutation-ratchet.py"
 NAME = "mutation-baseline.txt"
 # What the usage says of the call with one file
 USAGE_OF_GIT = "       mutation-ratchet.py compare <baseline file> --html=<file> [--revision=<revision>]\n"
+# The head of the section of the README on this call, and the two calls it shows for a shell
+README_SECTION = "#### The older state from git"
+CALL_AGAINST_THE_LAST_COMMIT = "python3 mutation-ratchet.py compare mutation-baseline.txt --html=baseline-diff.html"
+CALL_AGAINST_THE_COMMIT_BEFORE_THE_LAST_REWRITE = (
+    CALL_AGAINST_THE_LAST_COMMIT + " --revision=\"$(git rev-list -1 HEAD -- mutation-baseline.txt)~1\"")
 
 
 class InARepository(InADirectory):
@@ -453,6 +460,68 @@ class WrongCallsTest(InARepository):
         self.assertTrue(done.stderr.startswith(USAGE), done.stderr)
         lines = done.stderr.split("\n")
         self.assertLess(lines.index(USAGE_OF_THE_PAGE[1].rstrip("\n")), lines.index(USAGE_OF_GIT.rstrip("\n")))
+
+
+@unittest.skipIf(os.name == "nt", "the README shows the two calls for a shell of POSIX")
+class CallsOfTheReadmeTest(InARepository):
+    """The two calls the README shows are run as they stand there: by a shell, in the repository,
+    with the script beside the baseline file."""
+
+    def setUp(self):
+        super().setUp()
+        with open(os.path.join(SCRIPTS, "README.md"), encoding="utf-8") as handle:
+            readme = handle.read()
+        self.assertEqual(1, readme.count("\n" + README_SECTION + "\n"))
+        self.section = readme.split("\n" + README_SECTION + "\n", 1)[1].split("\n## ", 1)[0]
+        self.calls = self.section.split("```sh\n", 1)[1].split("```", 1)[0].splitlines()
+        shutil.copyfile(os.path.join(SCRIPTS, SCRIPT), os.path.join(self.repository, SCRIPT))
+        # python3 of the calls is the Python that runs these tests
+        programs = self.path("programs")
+        os.mkdir(programs)
+        with open(os.path.join(programs, "python3"), "w", encoding="utf-8") as handle:
+            handle.write("#!/bin/sh\nexec %s \"$@\"\n" % shlex.quote(sys.executable))
+        os.chmod(os.path.join(programs, "python3"), 0o755)
+        self.shell = dict(self.environment, PATH=programs + os.pathsep + self.environment["PATH"])
+        self.commit(line(ALPHA, "kept"), line(ALPHA, "taken out by the last rewrite"), message="the first state")
+        self.commit(line(ALPHA, "kept"), line(ALPHA, "put in by the last rewrite"), message="the last rewrite")
+        self.commit("something else", name="another-file.txt", message="a commit that leaves the file as it is")
+        self.written = os.path.join(self.repository, "baseline-diff.html")
+
+    def call(self, text):
+        done = subprocess.run(["sh", "-c", text], cwd=self.repository, env=self.shell, capture_output=True, text=True)
+        self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+        return done.stdout
+
+    def test_the_readme_shows_the_two_calls(self):
+        self.assertEqual([CALL_AGAINST_THE_LAST_COMMIT, CALL_AGAINST_THE_COMMIT_BEFORE_THE_LAST_REWRITE], self.calls)
+
+    def test_the_first_call_shows_a_rewrite_that_is_not_committed_yet(self):
+        self.put(line(ALPHA, "kept"), line(ALPHA, "put in by the last rewrite"), line(BETA, "not committed yet"))
+
+        printed = self.call(self.calls[0])
+
+        self.assertIn("older: mutation-baseline.txt at HEAD: 2 detected mutants\n", printed)
+        self.assertIn("compare: 0 no longer in the file, 1 new in the file\n", printed)
+        self.assertEqual([(BETA, [("new in the file", line(BETA, "not committed yet"))])],
+                         self.read_page(self.written).groups)
+
+    def test_the_second_call_shows_what_the_last_rewrite_changed(self):
+        """The last commit left the file as it is, so the page against it would show nothing."""
+        printed = self.call(self.calls[1])
+
+        self.assertIn("compare: 1 no longer in the file, 1 new in the file\n", printed)
+        self.assertEqual([(ALPHA, [("new in the file", line(ALPHA, "put in by the last rewrite")),
+                                   ("no longer in the file", line(ALPHA, "taken out by the last rewrite"))])],
+                         self.read_page(self.written).groups)
+        self.assertIn("compare: 0 no longer in the file, 0 new in the file\n", self.call(self.calls[0]))
+
+    def test_the_readme_shows_the_lines_of_a_workflow_with_the_merge_base(self):
+        """No test runs these lines: what git does for them is the test of the merge base above."""
+        workflow = self.section.split("```yaml\n", 1)[1].split("```", 1)[0]
+        for said in ("    ref: ${{ github.event.pull_request.head.sha }}\n", "    fetch-depth: 0\n",
+                     "--revision=\"$(git merge-base \"origin/${GITHUB_BASE_REF}\" HEAD)\"\n"):
+            with self.subTest(said=said):
+                self.assertIn(said, workflow)
 
 
 if __name__ == "__main__":

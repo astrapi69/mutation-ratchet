@@ -690,7 +690,7 @@ it.
 ### An HTML page of what changed
 
 `check` writes an HTML page of what it found when it is called with `--html`, and the mode `compare` writes the same
-page for two baseline files:
+page for two baseline files, or for one file and [its older state in git](#the-older-state-from-git):
 
 ```sh
 python3 mutation-ratchet.py check target/pit-reports/mutations.xml mutation-baseline.txt --html=mutation-ratchet.html
@@ -729,6 +729,45 @@ that ends with 2 writes no page.
 The action puts the page of a failed check into its artifact, see the input `html-report` under
 [Usage as a GitHub Action](#usage-as-a-github-action). The Java library, the Maven plugin and the Gradle plugin do not
 write the page; a build that runs the check through one of them can run the script on the same report.
+
+#### The older state from git
+
+With one file, `compare` takes the older state from git: the file as its repository holds it at a revision, against
+the file as it is now. Without `--revision` the revision is `HEAD`, so the first call shows a rewrite that is not
+committed yet. The second shows what the last commit that rewrote the file changed, whatever was committed since:
+
+```sh
+python3 mutation-ratchet.py compare mutation-baseline.txt --html=baseline-diff.html
+python3 mutation-ratchet.py compare mutation-baseline.txt --html=baseline-diff.html --revision="$(git rev-list -1 HEAD -- mutation-baseline.txt)~1"
+```
+
+The revision names one commit, by whatever git reads as one: an id, a branch, a tag, a word such as `HEAD~1`. The
+page names it as you gave it. The script asks git from the folder of the file, so the repository is the one the file
+lies in, from whatever directory you call. It reads the file at the revision as it reads the file on the disk: the
+order of the lines, the comments and the line ends play no part.
+
+In a workflow for pull requests, the older state is the commit the branch started from, the merge base with the
+target branch; against the head of the target branch the page would also show, as taken out, what the target branch
+added since. `actions/checkout` fetches a single commit by default, and for a pull request that commit is the merge
+with the target branch, so the step checks out the head of the pull request with the whole history:
+
+```yaml
+- uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+  with:
+    ref: ${{ github.event.pull_request.head.sha }}
+    fetch-depth: 0
+
+- name: What the pull request changed in the baseline file
+  run: |
+    python3 mutation-ratchet.py compare mutation-baseline.txt --html=baseline-diff.html \
+      --revision="$(git merge-base "origin/${GITHUB_BASE_REF}" HEAD)"
+```
+
+The call ends with 2, writes no page and says what is missing when git cannot be run, when the file lies in no
+repository, when git knows no commit of that name, when the revision does not name one commit, as a range `a..b`
+does, and when the commit does not hold the file. Where the repository holds only a part of its history, the message
+for a commit git does not know says so and names `fetch-depth`. `--revision` goes with one file only: with two files,
+with `check` or with `update` it is a wrong call.
 
 ## Releasing
 
