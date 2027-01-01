@@ -121,8 +121,16 @@ With Gradle and the [gradle-pitest-plugin](https://github.com/szpak/gradle-pites
 | `report` | (required) | PIT's `mutations.xml`, or for a Python project the folder mutmut works in (see [Usage with mutmut](#usage-with-mutmut)) |
 | `baseline` | `mutation-baseline.txt` | the file with the detected mutants of the last accepted run |
 | `mode` | `check` | `check` compares, `update` rewrites the file from the report |
-| `artifact-name` | `mutation-baseline` | the name of the uploaded artifact: when `check` finds a difference, the file as the run would write it; with `update`, the file it wrote. Empty for no upload |
+| `artifact-name` | `mutation-baseline` | the name of the uploaded artifact: when `check` finds a difference, the file as the run would write it, and beside it the HTML page of what changed; with `update`, the file it wrote. Empty for no upload |
 | `strictness` | `strict` | `strict` (default) fails on every difference; `lenient` fails only on a mutant that is no longer detected and reports deletions (`gone from the report`) and newly detected mutants (`new and detected`) as information |
+| `html-report` | (empty) | the file for the [HTML page](#an-html-page-of-what-changed) of a check. Empty: the page of a check that fails on a difference goes into the artifact, as `mutation-ratchet.html`, and nothing is written into the workspace. With a path: every check that does its work writes the page there, and the artifact holds the file alone |
+
+After a check that fails on a difference the artifact holds two files: the baseline file as the run would write it,
+and `mutation-ratchet.html`, the page of what changed, so a workflow that takes every file of the artifact gets the
+page as well. With a path in `html-report` the artifact holds the file alone, as it did before there was a page. The
+folder of that path has to be there, and a relative path counts from the directory of the step, as `baseline` does. A
+check that passes, a lenient one with a difference among them, uploads nothing, and `update` uploads the file it
+wrote; neither has a page in its artifact.
 
 The output `exit-code` is 0 (no difference, or the file written), 1 (`check` found a difference) or 2 (the ratchet
 could not do its work: the report is missing, cannot be parsed or holds no mutants, the baseline file cannot be read or
@@ -640,9 +648,9 @@ are marked `(information)`. For the run above:
 If this is the intended state, rewrite the file and commit it: `mutation-ratchet.py update <mutations.xml> tests/fixtures/all-detected.baseline.txt`.
 ```
 
-Below it the action names the artifact that holds the file. A check without a difference writes one line, `update` one
-line with the number of lines it wrote. Every cell is a code span, so that GitHub shows a class or a description as it
-is, without turning a part of it into a mention, a link or math.
+Below it the action names the artifact that holds the file, and the page beside it. A check without a difference
+writes one line, `update` one line with the number of lines it wrote. Every cell is a code span, so that GitHub shows
+a class or a description as it is, without turning a part of it into a mention, a link or math.
 
 The script writes the section whenever the variable `GITHUB_STEP_SUMMARY` names a file, which GitHub Actions sets for
 every step; elsewhere, in a local run or another CI, nothing changes unless the variable is set there too, as the
@@ -675,6 +683,49 @@ the pipeline: keep it with the files the job keeps, or show it where Markdown is
 One limit stays: the baseline file holds detected mutants only. New code without a test produces mutants that were
 never detected, and the ratchet says nothing about them. That stays the job of a threshold; the ratchet complements
 it.
+
+### An HTML page of what changed
+
+`check` writes an HTML page of what it found when it is called with `--html`, and the mode `compare` writes the same
+page for two baseline files:
+
+```sh
+python3 mutation-ratchet.py check target/pit-reports/mutations.xml mutation-baseline.txt --html=mutation-ratchet.html
+python3 mutation-ratchet.py compare older-baseline.txt mutation-baseline.txt --html=baseline-diff.html
+```
+
+The page of a check says what the log says, in sentences: the report, the number of detected mutants the file holds,
+the three counts, and then every changed mutant with its kind of change (`no longer detected`, `gone from the
+report`, `new and detected`; with `lenient` the two kinds that do not fail the check are marked `(information)`). A
+mutant stands as its line in the file, under the class the line begins with, for mutmut the module. Every changed
+mutant is on the page: the 200 rows of the job summary come from the size GitHub allows a summary, and a file has no
+such limit. A check without a difference writes a page that says so. `check` prints and returns what it does without
+the option, and it still never writes the baseline file.
+
+`--html=<file>` names the file. `--html` alone writes `mutation-ratchet.html` beside the report: into the folder of
+`mutations.xml`, and for mutmut beside the folder `mutants`, never inside it. By default that is the directory mutmut
+was started in, where git does not know the file: you may want to add `mutation-ratchet.html` to your `.gitignore`.
+The word behind `--html` is never its file, so `--html lenient` is the option and the strictness. An option is a word
+that starts with `--`, at any place behind the mode; a file whose name starts with `--` is given with a path in
+front, as `./--name`.
+
+`compare` takes an older and a newer baseline file and shows the lines the newer one no longer holds (`no longer in
+the file`) and its new ones (`new in the file`). It reads each file as `check` reads the baseline file, so the order
+of the lines and the comments play no part, and a line that stands twice counts twice. It judges nothing: it ends
+with 0 when it wrote the page, with or without a difference, and with 2 when it cannot read a file or write the page.
+A baseline file holds detected mutants only, so two versions of it show that a mutant is no longer in the file, and
+not whether it is no longer detected or gone from the report; a check against the report tells that.
+
+The page is one file that stands alone: its style is inside it, it has no script and it loads nothing, so it opens
+from an artifact or from a mail. Every line, every name of a file and the call that rewrites the file are encoded for
+HTML. The same call on the same files writes the same bytes. The script makes no folder, and it never writes the page
+over the baseline file, the report or one of the two files it compares, nor into the folder of mutmut: such a call
+ends with 2. A check whose page cannot be written says so on standard error and is the check it was, and a check
+that ends with 2 writes no page.
+
+The action puts the page of a failed check into its artifact, see the input `html-report` under
+[Usage as a GitHub Action](#usage-as-a-github-action). The Java library, the Maven plugin and the Gradle plugin do not
+write the page; a build that runs the check through one of them can run the script on the same report.
 
 ## Releasing
 
