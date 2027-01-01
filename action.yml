@@ -66,11 +66,10 @@ runs:
     # on status functions; the last step fails the action with that code.
     #
     # The HTML page of a check: where html-report names a file, the check writes it there. Else,
-    # when the action uploads, the check writes it into the folder the artifact is made in,
-    # outside the workspace; the script makes no folder, so the folder is made here. That folder
-    # is the same for every call of the action in a job, so the page an earlier call left there is
-    # removed first, and the step names the page for the artifact only when that worked: a page
-    # in the artifact is the page of this check or none.
+    # when the action uploads, the check writes it into the folder the artifact is made of,
+    # outside the workspace; the script makes no folder, so the folder is made here, a new one
+    # for every call of the action: a page in the artifact is the page of this check or none.
+    # Where the folder cannot be made, the check runs without a page.
     - name: Ratchet
       id: ratchet
       shell: bash
@@ -88,9 +87,9 @@ runs:
           if [ -n "${HTML_REPORT}" ]; then
             page="${HTML_REPORT}"
           elif [ -n "${ARTIFACT_NAME}" ]; then
-            directory="${RUNNER_TEMP}/mutation-ratchet"
-            if mkdir -p "${directory}" && rm -f "${directory}/mutation-ratchet.html"; then
-              page="${directory}/mutation-ratchet.html"
+            if folder="$(mktemp -d "${RUNNER_TEMP}/mutation-ratchet.XXXXXX")"; then
+              echo "folder=${folder}" >> "${GITHUB_OUTPUT}"
+              page="${folder}/mutation-ratchet.html"
               echo "page=${page}" >> "${GITHUB_OUTPUT}"
             fi
           fi
@@ -110,50 +109,61 @@ runs:
       env:
         REPORT: ${{ inputs.report }}
         BASELINE: ${{ inputs.baseline }}
+        FOLDER: ${{ steps.ratchet.outputs.folder }}
         PAGE: ${{ steps.ratchet.outputs.page }}
       # The job summary of the check stands above; this update is the action's own, not the
-      # user's, so it writes none. The page of the check goes into the artifact when the check
-      # wrote it: a page that could not be written leaves the artifact with the file alone, and
-      # so does a baseline file that has the name of the page.
+      # user's, so it writes none. The file goes into the folder of the artifact, where the page
+      # of the check is when the check wrote it there; without that folder, a new one is made.
+      # The step names the page for the job summary only when the page is there, and not where
+      # the baseline file has the name of the page: the file is then written over it.
       run: |
         set -euo pipefail
-        directory="${RUNNER_TEMP}/mutation-ratchet"
-        mkdir -p "${directory}"
-        target="${directory}/$(basename "${BASELINE}")"
+        folder="${FOLDER}"
+        if [ -z "${folder}" ]; then
+          folder="$(mktemp -d "${RUNNER_TEMP}/mutation-ratchet.XXXXXX")"
+        fi
+        target="${folder}/$(basename "${BASELINE}")"
         GITHUB_STEP_SUMMARY= python3 -I "${GITHUB_ACTION_PATH}/mutation-ratchet.py" update "${REPORT}" "${target}"
         cat "${target}"
         echo "path=${target}" >> "${GITHUB_OUTPUT}"
-        if [ -n "${PAGE}" ] && [ -f "${PAGE}" ] && [ "${PAGE}" != "${target}" ]; then
+        echo "folder=${folder}" >> "${GITHUB_OUTPUT}"
+        if [ -n "${PAGE}" ] && [ -f "${PAGE}" ] && ! [ "${PAGE}" -ef "${target}" ]; then
           echo "page=${PAGE}" >> "${GITHUB_OUTPUT}"
         fi
 
-    # The file to upload: the rewritten one after a failed check, the written one after update.
-    - name: The file to upload
+    # What to upload: the folder of the artifact. After a failed check it holds the rewritten file
+    # and the page of the check, when the check wrote it there; after update, a copy of the
+    # written file in a folder of its own.
+    - name: The folder to upload
       id: artifact
       if: inputs.artifact-name != ''
       shell: bash
       env:
         CODE: ${{ steps.ratchet.outputs.exit-code }}
         MODE: ${{ inputs.mode }}
-        REWRITTEN: ${{ steps.rewritten.outputs.path }}
+        REWRITTEN: ${{ steps.rewritten.outputs.folder }}
         BASELINE: ${{ inputs.baseline }}
       run: |
+        set -euo pipefail
         if [ -n "${REWRITTEN}" ]; then
           echo "path=${REWRITTEN}" >> "${GITHUB_OUTPUT}"
         elif [ "${MODE}" = update ] && [ "${CODE}" = 0 ]; then
-          echo "path=${BASELINE}" >> "${GITHUB_OUTPUT}"
+          folder="$(mktemp -d "${RUNNER_TEMP}/mutation-ratchet.XXXXXX")"
+          cp -- "${BASELINE}" "${folder}/"
+          echo "path=${folder}" >> "${GITHUB_OUTPUT}"
         fi
 
-    # Two files of one folder are the two files of the artifact; a line without a path, where
-    # there is no page, is none.
+    # The folder is uploaded, not its files by their paths: upload-artifact reads a path as a
+    # pattern, so a file whose name holds the signs of a pattern is not found by its path; and it
+    # leaves out a file whose name starts with a dot unless include-hidden-files says otherwise.
+    # A folder of the action's own, with a name it chose, holds every file under any name.
     - name: Upload the baseline file
       if: steps.artifact.outputs.path != ''
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: ${{ inputs.artifact-name }}
-        path: |
-          ${{ steps.artifact.outputs.path }}
-          ${{ steps.rewritten.outputs.page }}
+        path: ${{ steps.artifact.outputs.path }}
+        include-hidden-files: true
         if-no-files-found: error
 
     # Below the ratchet's section of the job summary: where the file is, once it is uploaded.
