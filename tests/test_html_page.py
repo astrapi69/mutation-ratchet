@@ -866,10 +866,18 @@ class CallsTest(InADirectory):
                 self.assertEqual([], pages_below(self.directory.name))
                 self.assertFalse(os.path.exists(target))
 
-    def test_compare_with_one_file_is_a_wrong_call(self):
-        done = self.compare(fixture("all-detected.baseline.txt"), "--html=" + self.page)
+    def test_compare_with_one_file_is_no_wrong_call(self):
+        """The older state of one file comes from git (test_compare_with_git.py, which sets git up
+        for its tests). This test does not: git as the machine has it, or none, cannot give the
+        file of the directory of the test at a commit. Whatever the reason is there, the call says
+        that it cannot read the file at the revision, and not the usage."""
+        done = self.compare(self.baseline, "--html=" + self.page)
 
-        self.assert_wrong_call(done)
+        self.assertEqual((2, ""), (done.returncode, done.stdout), done.stderr)
+        self.assertTrue(done.stderr.startswith("cannot read the baseline file %s at the revision HEAD: "
+                                               % self.baseline), done.stderr)
+        self.assertNotIn("usage:", done.stderr)
+        self.assertEqual(1, done.stderr.count("\n"), done.stderr)
         self.assertFalse(os.path.exists(self.page))
 
     def test_the_usage_names_the_page_behind_the_lines_it_had(self):

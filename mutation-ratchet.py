@@ -6,6 +6,7 @@ Usage: mutation-ratchet.py check <mutations.xml> <baseline file>
        mutation-ratchet.py update <mutants folder> <baseline file>
        mutation-ratchet.py check <report> <baseline file> [strict|lenient] --html[=<file>]
        mutation-ratchet.py compare <older baseline file> <newer baseline file> --html=<file>
+       mutation-ratchet.py compare <baseline file> --html=<file> [--revision=<revision>]
 
 The report is what the mutation testing tool left of its run. A file is read as the XML report of
 PIT (mutations.xml), a folder as the folder mutmut works in (mutants in the project).
@@ -54,8 +55,23 @@ one that is gone from the report. It reads each file as check reads the baseline
 0 when it wrote the page, with or without a difference, and with 2 when it cannot read a file or
 write the page. It writes no job summary.
 
+With one file, compare takes the older state from git: the file as the repository it lies in
+holds it at a revision, against the file as it is now. The revision is HEAD unless
+--revision=<revision> names another; it names one commit, by whatever git reads as one: an id, a
+branch, a tag, a word such as HEAD~1. The page names the revision as the caller gave it. The
+script calls git without a shell, from the folder of the file, and reads what git holds as it
+reads a file. The repository is the one around the file, also where git started the call from a
+hook and named a repository to it (GIT_DIR). git 2.30.0 or later is needed, the version in which
+git rev-parse learned --end-of-options. On Windows the script calls the git.exe of a folder of
+PATH, never one of the current directory. The call ends with 2 and writes no page when git cannot
+be run, when git reads no repository around the file, when git knows no commit of that name,
+when the revision does not name one commit, as a range does, and when the commit holds no file
+at that place: nothing, a folder, a link or a submodule. Where the repository holds only a part
+of its history, as a checkout of GitHub Actions does unless its fetch-depth says otherwise, the
+message for a commit git does not know says so.
+
 An option is a word that starts with --, at any place behind the mode. A file whose name starts
-with -- is given with a path in front, such as ./--name.
+with -- is given with a path in front, such as ./--name. --revision always has a value.
 
 mutmut writes no report. What a run leaves is its folder: for every source file a copy that
 holds each function once as it is and once for each mutant, and beside it a result file
@@ -88,6 +104,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import tokenize
 import traceback
@@ -106,7 +123,10 @@ USAGE = ("usage: mutation-ratchet.py check|update <mutations.xml> <baseline file
          "       [--html[=<file>]]  check also writes an HTML page of what changed: to <file>, or\n"
          "       without a file to mutation-ratchet.html beside the report\n"
          "       mutation-ratchet.py compare <older baseline file> <newer baseline file> --html=<file>\n"
-         "       writes an HTML page of the lines the newer file no longer holds and of its new ones")
+         "       writes an HTML page of the lines the newer file no longer holds and of its new ones\n"
+         "       mutation-ratchet.py compare <baseline file> --html=<file> [--revision=<revision>]\n"
+         "       writes that page for one file: the file as its repository of git holds it at the\n"
+         "       revision (default HEAD) is the older state, the file as it is now the newer one")
 # What depends on the tool that wrote the report: the call a message names for a rewrite, the head of
 # a written file, and the columns the job summary shows of a line
 Tool = namedtuple("Tool", "rewrite header columns")
@@ -175,6 +195,21 @@ KINDS = {"no longer detected": "lost", "gone from the report": "gone", "new and 
 # What two versions of a baseline file cannot say
 COMPARE_LIMIT = ("A baseline file holds detected mutants only: two versions of it show that a mutant is no longer "
                  "in the file, and not whether it is no longer detected or gone from the report")
+# The id of an object, as git prints it: 40 digits, 64 in a repository of SHA-256
+OBJECT_ID = re.compile("[0-9a-f]{40}(?:[0-9a-f]{24})?")
+# What is added to the message for a commit git does not know when the repository holds only a part
+# of its history: the checkout of GitHub Actions fetches one commit unless fetch-depth says otherwise
+SHALLOW = ("; the repository is shallow, it holds only a part of its history: fetch the commit first, in GitHub "
+           "Actions with fetch-depth: 0 for actions/checkout")
+# The variables with which git names a repository, its work tree, its index or its objects to the
+# commands it starts, a hook among them: what git rev-parse --local-env-vars of git 2.53.0 lists,
+# without the two that carry the configuration of the call (GIT_CONFIG_PARAMETERS, GIT_CONFIG_COUNT).
+# git clears the same names and keeps the same two when it starts a command in another repository
+# (prepare_other_repo_env in run-command.c of git 2.53.0)
+PLACES_OF_GIT = frozenset((
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_OBJECT_DIRECTORY", "GIT_DIR", "GIT_WORK_TREE",
+    "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE", "GIT_INDEX_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE",
+    "GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_COMMON_DIR"))
 
 
 def stop(message):
@@ -508,11 +543,112 @@ def load_report(path):
     return tool, every, detected, counted, notes
 
 
-def baseline_lines(path):
-    """The lines of a baseline file, counted: without the empty ones and those that start with #."""
-    with open(path, encoding="utf-8") as handle:
-        lines = [line.strip() for line in handle]
+def counted_lines(handle):
+    """The lines of a baseline file that is open as text, counted: without the empty ones and those
+    that start with #."""
+    lines = [line.strip() for line in handle]
     return Counter(line for line in lines if line and not line.startswith("#"))
+
+
+def baseline_lines(path):
+    """The lines of a baseline file, counted."""
+    with open(path, encoding="utf-8") as handle:
+        return counted_lines(handle)
+
+
+def program_of_git():
+    """The name under which git is called: git, and on Windows the path of git.exe in the first
+    folder of PATH that holds one. For a program that is named without a path, Windows looks in the
+    current directory before it looks in PATH, so a file git.exe of the project the caller stands
+    in would be run in place of git. A folder of PATH that is no full path is left out, since it
+    would be read from the current directory too."""
+    if os.name != "nt":
+        return "git"
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        candidate = os.path.join(folder.strip("\""), "git.exe")
+        if os.path.isabs(candidate) and os.path.isfile(candidate):
+            return candidate
+    raise FileNotFoundError("no folder of PATH holds git.exe")
+
+
+def git(folder, *words):
+    """Calls git from a folder: its exit code, what it printed, and the first line of what it said.
+
+    git is called with its arguments as they are, without a shell. It reads nothing from the
+    caller, and it says what it has to say in English whatever the language of the machine, as the
+    script does. It finds the repository from the folder alone: the variables with which git names
+    a repository to the commands it starts do not reach it, so that a call from a hook of git reads
+    the repository around the file too. Raises OSError when git cannot be run.
+    """
+    environment = {name: value for name, value in os.environ.items() if name not in PLACES_OF_GIT}
+    environment["LC_ALL"] = "C"
+    done = subprocess.run([program_of_git(), "-C", folder, *words], stdin=subprocess.DEVNULL, capture_output=True,
+                          env=environment)
+    said = done.stderr.decode("utf-8", "replace").strip().splitlines()
+    return done.returncode, done.stdout, " ".join(said[0].split()) if said else ""
+
+
+def lines_at(path, revision):
+    """The lines of a baseline file as the repository of git it lies in holds it at a revision,
+    counted. Every case in which git does not give the file ends the call with 2 and says which.
+
+    git is asked from the folder of the file for the file as ./<name>, so the repository is the
+    one the file lies in and not the one the caller stands in. The revision is what the caller
+    gave, and git alone reads it, as it is and behind --end-of-options, so that a word that starts
+    with a hyphen is a revision and no option of git. Where git reads one revision in it, the
+    script goes on with the id git printed: it asks for the commit of that id, which follows a tag
+    to its commit, then for what that commit holds at the place of the file, and then for the
+    file. Where git does not read one revision, the script asks what git reads instead: ids alone
+    are a range or a commit that is shut out, and everything else is a name git does not know.
+    A file is what git keeps as one; a folder, a link and a submodule are none, and what git holds
+    of a link is the path it points to. The calls are among those git keeps stable for scripts
+    (rev-parse, ls-tree, cat-file). What git holds is read as a file on the disk is: UTF-8, by its
+    lines.
+    """
+    def cannot(reason):
+        stop("cannot read the baseline file %s at the revision %s: %s" % (path, revision, reason))
+
+    def shallow():
+        return SHALLOW if git(folder, "rev-parse", "--is-shallow-repository")[1].strip() == b"true" else ""
+
+    folder, file = os.path.dirname(path) or ".", "./" + os.path.basename(path)
+    try:
+        status, _, said = git(folder, "rev-parse", "--git-dir")
+        if status:
+            cannot("git reads no repository around the file (git: %s)" % said)
+        status, printed, _ = git(folder, "rev-parse", "--verify", "--quiet", "--end-of-options", revision)
+        named = printed.decode("utf-8", "replace").strip()
+        if status or not OBJECT_ID.fullmatch(named):
+            # git echoes --end-of-options where it is not asked to verify
+            status, printed, said = git(folder, "rev-parse", "--end-of-options", revision)
+            read = [word for word in printed.decode("utf-8", "replace").split() if word != "--end-of-options"]
+            if not status and read and all(OBJECT_ID.fullmatch(word.lstrip("^")) for word in read):
+                cannot("the revision does not name one commit")
+            cannot("git knows no commit of that name%s%s" % (" (git: %s)" % said if said else "", shallow()))
+        status, printed, _ = git(folder, "rev-parse", "--verify", "--quiet", named + "^{commit}")
+        commit = printed.decode("utf-8", "replace").strip()
+        if status or not OBJECT_ID.fullmatch(commit):
+            cannot("git knows no commit of that name" + shallow())
+        status, printed, said = git(folder, "ls-tree", "-z", commit, file)
+        if status:
+            cannot("git does not list what the commit holds (git: %s)" % said)
+        # <mode> <kind> <id>, then a tab and the name; nothing where the commit has no such name
+        entry = printed.split(b"\0")[0].partition(b"\t")[0].split()
+        if len(entry) != 3:
+            cannot("the revision does not hold the file")
+        mode, kind, held = entry
+        no_file = {b"tree": "a folder", b"commit": "a submodule"}.get(kind, "a link" if mode == b"120000" else "")
+        if no_file:
+            cannot("the revision holds %s at the place of the file" % no_file)
+        status, printed, said = git(folder, "cat-file", "blob", held.decode("ascii", "replace"))
+        if status:
+            cannot("git does not give the file (git: %s)" % said)
+    except OSError as error:
+        cannot("git cannot be run: %s" % error)
+    try:
+        return counted_lines(io.TextIOWrapper(io.BytesIO(printed), encoding="utf-8"))
+    except UnicodeDecodeError as error:
+        cannot(error)
 
 
 def load_baseline(path, tool):
@@ -623,30 +759,47 @@ def update(report, path):
     return 0
 
 
-def compare(older, newer, page_file):
-    """Writes the page of two baseline files: the lines the newer one no longer holds, and its new
-    ones. The page is the result, so a page that cannot be written ends the call with 2, as update
-    ends when it cannot write its file; a difference does not, since compare judges nothing."""
-    states = []
-    for path in (older, newer):
-        try:
-            states.append(baseline_lines(path))
-        except (OSError, UnicodeDecodeError) as error:
-            stop("cannot read the baseline file %s: %s" % (path, error))
-    old, new = states
-    names = [os.path.basename(path) for path in (older, newer)]
-    print("older: %s: %d detected mutants" % (names[0], sum(old.values())))
-    print("newer: %s: %d detected mutants" % (names[1], sum(new.values())))
+def read_baseline(path):
+    """The lines of a baseline file compare reads, counted; a file that cannot be read ends the call
+    with 2."""
+    try:
+        return baseline_lines(path)
+    except (OSError, UnicodeDecodeError) as error:
+        stop("cannot read the baseline file %s: %s" % (path, error))
+
+
+def compare(files, page_file, revision):
+    """Writes the page of two states of a baseline file: the lines the newer one no longer holds,
+    and its new ones. Two files are the older and the newer state. One file is the newer state, and
+    its older one is the file at the revision, in the repository of git it lies in; the page names
+    the revision as the caller gave it. The page is the result, so a page that cannot be written
+    ends the call with 2, as update ends when it cannot write its file; a difference does not,
+    since compare judges nothing."""
+    name = os.path.basename(files[-1])
+    if len(files) == 2:
+        old, new = [read_baseline(path) for path in files]
+        older = os.path.basename(files[0])
+        print("older: %s: %d detected mutants" % (older, sum(old.values())))
+        states = paragraph("The older baseline file %%s (%d detected mutants) against the newer baseline file %%s "
+                           "(%d detected mutants)." % (sum(old.values()), sum(new.values())), older, name)
+        same = paragraph("No difference: the two files hold the same lines.")
+    else:
+        # the file on the disk first: a file that is not there needs no call of git
+        new = read_baseline(files[0])
+        old = lines_at(files[0], revision)
+        print("older: %s at %s: %d detected mutants" % (name, revision, sum(old.values())))
+        states = paragraph("The baseline file %%s: its older state at the revision %%s (%d detected mutants) against "
+                           "its newer state, the file as it is now (%d detected mutants)."
+                           % (sum(old.values()), sum(new.values())), name, revision)
+        same = paragraph("No difference: the file holds the lines it held at the revision %s.", revision)
+    print("newer: %s: %d detected mutants" % (name, sum(new.values())))
     removed, added = [], []
     for line in sorted(set(old) | set(new)):
         removed += [line] * max(old[line] - new[line], 0)
         added += [line] * max(new[line] - old[line], 0)
     counts = "%d no longer in the file, %d new in the file" % (len(removed), len(added))
     print("compare: " + counts)
-    said = (paragraph("The older baseline file %%s (%d detected mutants) against the newer baseline file %%s "
-                      "(%d detected mutants)." % (sum(old.values()), sum(new.values())), *names)
-            + paragraph(counts + "." if removed or added else "No difference: the two files hold the same lines.")
-            + paragraph(COMPARE_LIMIT + "."))
+    said = states + (paragraph(counts + ".") if removed or added else same) + paragraph(COMPARE_LIMIT + ".")
     rows = [("no longer in the file", "", line) for line in removed] + [("new in the file", "", line) for line in added]
     error = write_page(page_file, page("Mutation ratchet: compare", said, rows))
     if error:
@@ -659,11 +812,12 @@ def options_of(words):
     """The options of a call by their names, each with its value, and with None where it stands
     alone. An option is --name or --name=value: the word behind an option is never its value, since
     a check can end with a word of its own, its strictness. A wrong call: an option the script does
-    not know, an option twice, and one with = and nothing behind it."""
+    not know, an option twice, one with = and nothing behind it, and --revision without a value."""
     options = {}
     for word in words:
         name, equals, value = word.partition("=")
-        if name != "--html" or name in options or (equals and not value):
+        if (name not in ("--html", "--revision") or name in options or (equals and not value)
+                or (name == "--revision" and not equals)):
             stop(USAGE)
         options[name] = value if equals else None
     return options
@@ -677,11 +831,16 @@ def main(arguments):
     files = [word for word in arguments[2:] if not word.startswith("--")]
     if mode == "compare":
         page_file = options.get("--html")
-        if len(files) != 2 or not page_file:
+        # Two files are the two states; one file has its older state in git, at a revision
+        if not page_file or len(files) not in (1, 2) or (len(files) == 2 and "--revision" in options):
             stop(USAGE)
-        keep(page_file, (("older baseline file", files[0]), ("newer baseline file", files[1])))
-        return compare(files[0], files[1], page_file)
-    if mode not in ("check", "update") or len(files) not in (2, 3) or (mode == "update" and options):
+        if len(files) == 2:
+            keep(page_file, (("older baseline file", files[0]), ("newer baseline file", files[1])))
+        else:
+            keep(page_file, (("baseline file", files[0]),))
+        return compare(files, page_file, options.get("--revision", "HEAD"))
+    if (mode not in ("check", "update") or len(files) not in (2, 3) or (mode == "update" and options)
+            or "--revision" in options):
         stop(USAGE)
     strictness = files[2] if len(files) == 3 else "strict"
     if strictness not in ("strict", "lenient"):

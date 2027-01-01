@@ -690,7 +690,7 @@ it.
 ### An HTML page of what changed
 
 `check` writes an HTML page of what it found when it is called with `--html`, and the mode `compare` writes the same
-page for two baseline files:
+page for two baseline files, or for one file and [its older state in git](#the-older-state-from-git):
 
 ```sh
 python3 mutation-ratchet.py check target/pit-reports/mutations.xml mutation-baseline.txt --html=mutation-ratchet.html
@@ -729,6 +729,55 @@ that ends with 2 writes no page.
 The action puts the page of a failed check into its artifact, see the input `html-report` under
 [Usage as a GitHub Action](#usage-as-a-github-action). The Java library, the Maven plugin and the Gradle plugin do not
 write the page; a build that runs the check through one of them can run the script on the same report.
+
+#### The older state from git
+
+With one file, `compare` takes the older state from git: the file as its repository holds it at a revision, against
+the file as it is now. Without `--revision` the revision is `HEAD`, so the first call shows a rewrite that is not
+committed yet. With the rewrite committed, the second shows what the last commit that changed the file changed in it,
+whatever was committed since; where that commit is the one that added the file, the call ends with 2, since the
+commit before it does not hold the file:
+
+```sh
+python3 mutation-ratchet.py compare mutation-baseline.txt --html=baseline-diff.html
+python3 mutation-ratchet.py compare mutation-baseline.txt --html=baseline-diff.html --revision="$(git rev-list -1 HEAD -- mutation-baseline.txt)~1"
+```
+
+The revision names one commit, by whatever git reads as one: an id, a branch, a tag, a word such as `HEAD~1`. The
+page names it as you gave it. The newer state is always the file on the disk. The script asks git from the folder of
+the file, so the repository is the one around the file, from whatever directory you call, and also where git itself
+names a repository to the call with `GIT_DIR`, as it does for a hook. It reads the file at the revision as it reads
+the file on the disk: the order of the lines, the comments and the line ends play no part. It needs git 2.30.0 or
+later, and on Windows it calls the `git.exe` of a folder of `PATH`, never one of the current directory.
+
+In a workflow for pull requests, the older state is the merge base, the last commit the pull request and its target
+branch share; against the head of the target branch the page would also show, as no longer in the file, what the
+target branch added since. `actions/checkout` fetches a single commit by default, and for a pull request that commit
+is the merge with the target branch, so the step checks out the head of the pull request with the whole history. The
+script is a file of your repository here, as in the calls above; the action has no mode `compare`:
+
+```yaml
+- uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+  with:
+    ref: ${{ github.event.pull_request.head.sha }}
+    fetch-depth: 0
+
+- name: What the pull request changed in the baseline file
+  run: |
+    base="$(git merge-base "origin/${GITHUB_BASE_REF}" HEAD)"
+    python3 mutation-ratchet.py compare mutation-baseline.txt --html=baseline-diff.html --revision="${base}"
+```
+
+The merge base stands on a line of its own, so that the step ends there when git cannot give it. The page is a file
+in the workspace of the job: a step that uploads it as an artifact keeps it. A pull request that adds the baseline
+file ends the call with 2, since the merge base does not hold the file.
+
+The call ends with 2, writes no page and says what is missing when git cannot be run, when git reads no repository
+around the file, when git knows no commit of that name, when the revision does not name one commit, as a range
+`a..b` does, and when the commit holds no file at that place: nothing, a folder, a link or a submodule. Where the
+repository holds only a part of its history, the message for a commit git does not know says so and names
+`fetch-depth`. `--revision` goes with one file only: with two files, with `check` or with `update` it is a wrong
+call.
 
 ## Releasing
 
