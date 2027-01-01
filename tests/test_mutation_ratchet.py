@@ -35,15 +35,17 @@ LAMBDA_MUTATION = ("<mutation detected='%s' status='%s' numberOfTestsRun='1'><so
 LAMBDA_HINT = ("ratchet: %d new and detected differ from a line of the file only in a lambda's number; "
                "javac renumbers lambdas when one is inserted or removed before others, or when javac "
                "moves from 23 to 24; see which lambdas were renamed before you rewrite the file")
-# A program for python -c that runs the script named after it, with its arguments, on a Python that
-# says it is 3.7. The modules the script imports are loaded before that, so they see the Python
-# that runs the test, and only the script meets the other version.
-AS_PYTHON_3_7 = (
+# A program for python -c that runs a script on a Python that says it is of another version: its
+# arguments are that version, the script and the arguments of the script. The modules the script
+# imports are loaded before that, so they see the Python that runs the test, and only the script
+# meets the other version.
+AS_PYTHON = (
     "import ast, collections, html, io, json, os, pathlib, re, runpy, subprocess, sys, tokenize, traceback\n"
     "import unicodedata, warnings, xml.etree.ElementTree\n"
+    "major, minor = sys.argv[1].split('.')\n"
     "sys.version_info = collections.namedtuple('version_info', 'major minor micro releaselevel serial')"
-    "(3, 7, 17, 'final', 0)\n"
-    "sys.argv = sys.argv[1:]\n"
+    "(int(major), int(minor), 0, 'final', 0)\n"
+    "sys.argv = sys.argv[2:]\n"
     "runpy.run_path(sys.argv[0], run_name='__main__')\n")
 
 
@@ -510,18 +512,41 @@ class MutationRatchetTest(unittest.TestCase):
 
     # the version of Python
 
-    def check_as_python_3_7(self, report):
-        return subprocess.run([sys.executable, "-I", "-c", AS_PYTHON_3_7, os.path.join(SCRIPTS, "mutation-ratchet.py"),
-                               "check", report, self.baseline], capture_output=True, text=True, env=environment())
+    def as_python(self, version, mode, report):
+        return subprocess.run([sys.executable, "-I", "-c", AS_PYTHON, version,
+                               os.path.join(SCRIPTS, "mutation-ratchet.py"), mode, report, self.baseline],
+                              capture_output=True, text=True, env=environment())
 
-    def test_the_script_does_not_ask_which_python_runs_it(self):
-        """Pins what is: the script starts its work on any Python. Here one that says it is 3.7
-        runs check as every other does."""
-        done = self.check_as_python_3_7(fixture("all-detected.xml"))
+    def test_a_python_older_than_3_8_ends_with_2_and_says_which_python_the_script_needs(self):
+        """The script calls what Python has since 3.8. On an older one it ended where the first
+        such call failed: on 3.6 every call with a traceback and 1, the code of a difference.
+        Here the report holds a difference, and the call ends before it reads the report."""
+        for version in ("3.7", "3.6", "3.0"):
+            with self.subTest(version=version):
+                done = self.as_python(version, "check", fixture("test-weakened.xml"))
 
-        self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
-        self.assertIn("ratchet: the detected mutants of the report are the lines of mutation-baseline.txt\n",
-                      done.stdout)
+                self.assertEqual(
+                    (2, "", "mutation-ratchet.py: needs Python 3.8 or newer, this is Python %s\n" % version),
+                    (done.returncode, done.stdout, done.stderr))
+
+    def test_a_python_older_than_3_8_writes_no_baseline_file(self):
+        before = read(self.baseline)
+
+        done = self.as_python("3.7", "update", fixture("new-tested-code.xml"))
+
+        self.assertEqual(2, done.returncode, done.stdout)
+        self.assertEqual(before, read(self.baseline))
+
+    def test_python_3_8_and_newer_run_the_check(self):
+        """3.10 is newer than 3.8: the version is compared as two numbers and not as a text."""
+        for version in ("3.8", "3.10"):
+            with self.subTest(version=version):
+                done = self.as_python(version, "check", fixture("all-detected.xml"))
+
+                self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+                self.assertIn(
+                    "ratchet: the detected mutants of the report are the lines of mutation-baseline.txt\n",
+                    done.stdout)
 
 
 if __name__ == "__main__":
