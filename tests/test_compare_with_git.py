@@ -627,15 +627,41 @@ class CallsOfTheReadmeTest(InARepository):
                          self.read_page(self.written).groups)
         self.assertIn("compare: 0 no longer in the file, 0 new in the file\n", self.call(self.calls[0]))
 
+    def workflows(self):
+        """The two workflows of the section: the steps that use the action, then the step that calls
+        the script."""
+        workflows = [part.split("```", 1)[0] for part in self.section.split("```yaml\n")[1:]]
+        self.assertEqual(2, len(workflows))
+        return workflows
+
     def test_the_readme_shows_the_lines_of_a_workflow_with_the_merge_base(self):
         """No test runs these lines: what git does for them is the test of the merge base above. The
         merge base is a line of its own, so that a git that cannot give it ends the step there."""
-        workflow = self.section.split("```yaml\n", 1)[1].split("```", 1)[0]
-        for said in ("    ref: ${{ github.event.pull_request.head.sha }}\n", "    fetch-depth: 0\n",
-                     "    base=\"$(git merge-base \"origin/${GITHUB_BASE_REF}\" HEAD)\"\n",
-                     " --revision=\"${base}\"\n"):
-            with self.subTest(said=said):
+        with_the_action, with_the_script = self.workflows()
+        merge_base = "    base=\"$(git merge-base \"origin/${GITHUB_BASE_REF}\" HEAD)\"\n"
+        for name, workflow, said in (
+                ("the action", with_the_action, "    ref: ${{ github.event.pull_request.head.sha }}\n"),
+                ("the action", with_the_action, "    fetch-depth: 0\n"),
+                ("the action", with_the_action, merge_base),
+                ("the script", with_the_script, merge_base),
+                ("the script", with_the_script, " --revision=\"${base}\"\n")):
+            with self.subTest(workflow=name, said=said):
                 self.assertIn(said, workflow)
+
+    def test_the_readme_shows_the_steps_that_give_the_merge_base_to_the_mode_compare_of_the_action(self):
+        """No test runs these steps here: the job action of the CI calls the mode compare with a
+        revision. The step before the action writes the merge base as its output, and the action reads
+        that output as its input revision."""
+        with_the_action = self.workflows()[0]
+        for said in ("  id: base\n", "    echo \"sha=${base}\" >> \"${GITHUB_OUTPUT}\"\n",
+                     "  uses: astrapi69/mutation-ratchet@", "    mode: compare\n",
+                     "    baseline: mutation-baseline.txt\n", "    revision: ${{ steps.base.outputs.sha }}\n",
+                     "    artifact-name: baseline-diff\n"):
+            with self.subTest(said=said):
+                self.assertIn(said, with_the_action)
+        self.assertLess(with_the_action.index("    base=\"$(git merge-base"),
+                        with_the_action.index("    echo \"sha=${base}\""))
+        self.assertNotIn("report:", with_the_action)
 
 
 if __name__ == "__main__":

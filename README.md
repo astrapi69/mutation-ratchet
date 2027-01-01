@@ -118,10 +118,11 @@ With Gradle and the [gradle-pitest-plugin](https://github.com/szpak/gradle-pites
 
 | Input | Default | Meaning |
 | --- | --- | --- |
-| `report` | (required) | PIT's `mutations.xml`, or for a Python project the folder mutmut works in (see [Usage with mutmut](#usage-with-mutmut)) |
+| `report` | (empty) | PIT's `mutations.xml`, or for a Python project the folder mutmut works in (see [Usage with mutmut](#usage-with-mutmut)). `check` and `update` need it and end with 2 without it; `compare` reads no report |
 | `baseline` | `mutation-baseline.txt` | the file with the detected mutants of the last accepted run |
-| `mode` | `check` | `check` compares, `update` rewrites the file from the report |
-| `artifact-name` | `mutation-baseline` | the name of the uploaded artifact: when `check` finds a difference, the file as the run would write it, and beside it the HTML page of what changed; with `update`, the file it wrote. Empty for no upload |
+| `mode` | `check` | `check` compares, `update` rewrites the file from the report, `compare` writes an HTML page of what changed in the file since a revision of git (see below; on `develop`, in no release yet) |
+| `revision` | (empty) | read with `compare` only: the commit that holds the older state of the baseline file, by whatever git reads as one commit. Empty: `HEAD` |
+| `artifact-name` | `mutation-baseline` | the name of the uploaded artifact: when `check` finds a difference, the file as the run would write it, and beside it the HTML page of what changed; with `update`, the file it wrote; with `compare`, its page alone. Empty for no upload |
 | `strictness` | `strict` | `strict` (default) fails on every difference; `lenient` fails only on a mutant that is no longer detected and reports deletions (`gone from the report`) and newly detected mutants (`new and detected`) as information |
 | `html-report` | (empty) | the file for the [HTML page](#an-html-page-of-what-changed) of a check. Empty: the page of a check that fails on a difference goes into the artifact, as `mutation-ratchet.html`, and nothing is written into the workspace; with `artifact-name` empty too, no page is written. With a path: every check that does its work writes the page there, and the artifact holds the file alone |
 
@@ -136,9 +137,19 @@ runner; where the report is a folder of mutmut that is that directory or holds i
 since the script writes no page into the folder of the report. It has the file alone too where the page could not be
 written and where the baseline file is itself called `mutation-ratchet.html`.
 
-The output `exit-code` is 0 (no difference, or the file written), 1 (`check` found a difference) or 2 (the ratchet
-could not do its work: the report is missing, cannot be parsed or holds no mutants, the baseline file cannot be read or
-written, the mode is wrong, Python is older than 3.8, or the script met an error it does not expect, which it shows).
+The mode `compare` (#106) is on `develop` and in no release yet. It writes the page of what changed in the baseline
+file since a revision of git, and nothing else: it reads no report, judges nothing and ends with 0 when the page is
+written, with or without a difference. The input `revision` names the commit of the older state, and the newer state
+is the file in the workspace. Where `html-report` names a file, the page is written there and nothing is uploaded;
+with `html-report` empty the page is `mutation-ratchet.html` in the artifact, alone, and the job summary names the
+artifact. With `artifact-name` empty as well the page has no place, and the action ends with 2. `strictness` is not
+read. What git has to hold, and the steps for a pull request, are under
+[The older state from git](#the-older-state-from-git).
+
+The output `exit-code` is 0 (no difference, the file written, or the page of `compare` written), 1 (`check` found a
+difference) or 2 (the ratchet could not do its work: the report is missing, cannot be parsed or holds no mutants, the
+baseline file cannot be read or written, the mode is wrong, the page of `compare` has no place or git cannot give the
+older state, Python is older than 3.8, or the script met an error it does not expect, which it shows).
 1 is the code of a difference alone. The action fails on 1 and 2. With `strictness: lenient`, exit code 1 means only
 that a previously detected mutant survives as a regression; code that was deleted or newly covered does not fail the
 check.
@@ -767,7 +778,8 @@ In a workflow for pull requests, the older state is the merge base, the last com
 branch share; against the head of the target branch the page would also show, as no longer in the file, what the
 target branch added since. `actions/checkout` fetches a single commit by default, and for a pull request that commit
 is the merge with the target branch, so the step checks out the head of the pull request with the whole history. The
-script is a file of your repository here, as in the calls above; the action has no mode `compare`:
+mode `compare` of the action takes the merge base as its input `revision`. The mode is on `develop` and in no release
+yet (#106), so until a release holds it the pin is a commit of `develop`:
 
 ```yaml
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -775,15 +787,35 @@ script is a file of your repository here, as in the calls above; the action has 
     ref: ${{ github.event.pull_request.head.sha }}
     fetch-depth: 0
 
+- name: The merge base of the pull request
+  id: base
+  run: |
+    base="$(git merge-base "origin/${GITHUB_BASE_REF}" HEAD)"
+    echo "sha=${base}" >> "${GITHUB_OUTPUT}"
+
+- name: What the pull request changed in the baseline file
+  uses: astrapi69/mutation-ratchet@<the full SHA of a commit of develop that holds the mode compare>
+  with:
+    mode: compare
+    baseline: mutation-baseline.txt
+    revision: ${{ steps.base.outputs.sha }}
+    artifact-name: baseline-diff
+```
+
+The merge base stands on a line of its own, so that the step ends there when git cannot give it. The page is
+`mutation-ratchet.html` in the artifact `baseline-diff` of the run. A pull request that adds the baseline file ends
+the call with 2, since the merge base does not hold the file.
+
+Where the script is a file of your repository, as in the calls above, the second and the third step are one:
+
+```yaml
 - name: What the pull request changed in the baseline file
   run: |
     base="$(git merge-base "origin/${GITHUB_BASE_REF}" HEAD)"
     python3 mutation-ratchet.py compare mutation-baseline.txt --html=baseline-diff.html --revision="${base}"
 ```
 
-The merge base stands on a line of its own, so that the step ends there when git cannot give it. The page is a file
-in the workspace of the job: a step that uploads it as an artifact keeps it. A pull request that adds the baseline
-file ends the call with 2, since the merge base does not hold the file.
+The page is then a file in the workspace of the job: a step that uploads it as an artifact keeps it.
 
 The call ends with 2, writes no page and says what is missing when git cannot be run, when git reads no repository
 around the file, when git knows no commit of that name, when the revision does not name one commit, as a range
