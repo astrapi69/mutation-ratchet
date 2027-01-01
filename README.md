@@ -132,8 +132,9 @@ folder of that path has to be there, and a relative path counts from the directo
 check that passes, a lenient one with a difference among them, uploads nothing, and `update` uploads the file it
 wrote; neither has a page in its artifact. The artifact holds the file under the name it has, a name that starts
 with a dot among them. The action makes the artifact in a folder of its own under the temporary directory of the
-runner; where the report is a folder of mutmut that holds that directory, the artifact has the file alone, since
-the script writes no page into the folder of the report.
+runner; where the report is a folder of mutmut that is that directory or holds it, the artifact has the file alone,
+since the script writes no page into the folder of the report. It has the file alone too where the page could not be
+written and where the baseline file is itself called `mutation-ratchet.html`.
 
 The output `exit-code` is 0 (no difference, or the file written), 1 (`check` found a difference) or 2 (the ratchet
 could not do its work: the report is missing, cannot be parsed or holds no mutants, the baseline file cannot be read or
@@ -375,8 +376,8 @@ refuses a report with a document type declaration, which a report of PIT does no
 For a Python project the script and the action read the folder [mutmut](https://github.com/boxed/mutmut) works in,
 `mutants` in the project: a folder given as the report is read as that folder, a file as PIT's report. Everything else
 is the same: `check` and `update`, `strict` and `lenient`, the exit codes, the job summary and the artifact of the
-action. The reader is on `develop` and in no release yet (v1.3.0 reads PIT's report only), and it was measured with
-mutmut 3.10.0 only.
+action. The reader is new in 1.4.0 (v1.3.0 reads PIT's report only). Of the releases of mutmut it was measured with
+3.10.0 alone.
 
 mutmut 3.10.0 itself has no command that compares two runs and no threshold, and `mutmut run` ends with exit code 0
 when mutants survive.
@@ -394,7 +395,7 @@ python3 mutation-ratchet.py check mutants mutation-baseline.txt
   run: mutmut run
 
 - name: Mutation ratchet
-  uses: astrapi69/mutation-ratchet@<the full SHA of a commit of develop that holds the reader>
+  uses: astrapi69/mutation-ratchet@<the full SHA of v1.4.0 or of a later release>
   with:
     report: mutants
     baseline: mutation-baseline.txt
@@ -528,11 +529,12 @@ a function that was removed.
 
 ### What the reader for mutmut does not do
 
-- Only mutmut 3.10.0 was measured. The layout of its folder is not an interface mutmut promises, and another version
-  may write another one. What the reader cannot make sense of ends with exit code 2 and the reason: a folder without a
-  result file, a folder below it that cannot be listed, a result file without exit codes or with a mutant whose name
-  is not of the form `<module>.x_<function>__mutmut_<number>`, a mutant without its function in the copy of the source
-  file. The last one is also what mutmut 3.10.0 itself leaves when a source file is taken out of the mutation.
+- Of the releases of mutmut only 3.10.0 was measured. The layout of its folder is not an interface mutmut promises,
+  and another version may write another one. What the reader cannot make sense of ends with exit code 2 and the
+  reason: a folder without a result file, a folder below it that cannot be listed, a result file without exit codes
+  or with a mutant whose name is not of the form `<module>.x_<function>__mutmut_<number>`, a mutant without its
+  function in the copy of the source file. The last one is also what mutmut 3.10.0 itself leaves when a source file
+  is taken out of the mutation.
 - By the source of mutmut 3.10.0, a function in an `__init__.py` at the top of the source paths gets a name without a
   module, which the reader refuses in that way. That was read, not measured; the `__init__.py` of a package is read
   (`shop | currency | ...` in the fixtures).
@@ -652,8 +654,8 @@ If this is the intended state, rewrite the file and commit it: `mutation-ratchet
 ```
 
 Below it the action names the artifact that holds the file, and the page beside it. A check without a difference
-writes one line, `update` one line with the number of lines it wrote. Every cell is a code span, so that GitHub shows
-a class or a description as it is, without turning a part of it into a mention, a link or math.
+writes one line, `update` one line with the number of lines it wrote. Every field of a mutant is a code span, so that
+GitHub shows a class or a description as it is, without turning a part of it into a mention, a link or math.
 
 The script writes the section whenever the variable `GITHUB_STEP_SUMMARY` names a file, which GitHub Actions sets for
 every step; elsewhere, in a local run or another CI, nothing changes unless the variable is set there too, as the
@@ -689,7 +691,7 @@ it.
 
 ### An HTML page of what changed
 
-`check` writes an HTML page of what it found when it is called with `--html`, and the mode `compare` writes the same
+`check` writes an HTML page of what it found when it is called with `--html`, and the mode `compare` writes such a
 page for two baseline files, or for one file and [its older state in git](#the-older-state-from-git):
 
 ```sh
@@ -702,8 +704,9 @@ the three counts, and then every changed mutant with its kind of change (`no lon
 report`, `new and detected`; with `lenient` the two kinds that do not fail the check are marked `(information)`). A
 mutant stands as its line in the file, under the class the line begins with, for mutmut the module. Every changed
 mutant is on the page: the 200 rows of the job summary come from the size GitHub allows a summary, and a file has no
-such limit. A check without a difference writes a page that says so. `check` prints and returns what it does without
-the option, and it still never writes the baseline file.
+such limit. A check without a difference writes a page that says so. Apart from a page it cannot write or refuses to
+write (both below), `check` prints and returns what it does without the option, and it still never writes the
+baseline file.
 
 `--html=<file>` names the file. `--html` alone writes `mutation-ratchet.html` beside the report: into the folder of
 `mutations.xml`, and for mutmut beside the folder `mutants`, never inside it. By default that is the directory mutmut
