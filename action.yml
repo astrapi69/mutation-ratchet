@@ -27,9 +27,22 @@ inputs:
     description: >-
       The artifact for the file: when check finds a difference, the file as this run would
       write it, and in the mode update the written file, so that nobody has to run the mutation
-      tests locally to accept a new state or to make the first file. Empty for no upload.
+      tests locally to accept a new state or to make the first file. Beside the file of a failed
+      check the artifact holds mutation-ratchet.html, the HTML page of what changed, unless
+      html-report names a file for that page. Empty for no upload.
     required: false
     default: mutation-baseline
+  html-report:
+    description: >-
+      The file for the HTML page of a check: what changed in the baseline file, every changed
+      mutant with its kind of change. With a path, every check that does its work writes the
+      page there, whether it finds a difference or not, and the artifact holds the file alone;
+      the folder of the path must be there, and a relative path counts from the directory of
+      the step, as baseline does. Empty (the default): the page of a check that fails on a
+      difference goes into the artifact, beside the file, and nothing is written into the
+      workspace. The mode update writes no page.
+    required: false
+    default: ''
   strictness:
     description: >-
       How strictly check treats differences: strict (the default) fails on every difference;
@@ -51,6 +64,13 @@ runs:
     # The inputs reach the script as environment variables, never as ${{ }} inside the command.
     # The step records the exit code and succeeds, so that the steps below run without relying
     # on status functions; the last step fails the action with that code.
+    #
+    # The HTML page of a check: where html-report names a file, the check writes it there. Else,
+    # when the action uploads, the check writes it into the folder the artifact is made in,
+    # outside the workspace; the script makes no folder, so the folder is made here. That folder
+    # is the same for every call of the action in a job, so the page an earlier call left there is
+    # removed first, and the step names the page for the artifact only when that worked: a page
+    # in the artifact is the page of this check or none.
     - name: Ratchet
       id: ratchet
       shell: bash
@@ -59,9 +79,27 @@ runs:
         REPORT: ${{ inputs.report }}
         BASELINE: ${{ inputs.baseline }}
         STRICTNESS: ${{ inputs.strictness }}
+        HTML_REPORT: ${{ inputs.html-report }}
+        ARTIFACT_NAME: ${{ inputs.artifact-name }}
       run: |
         set +e
-        python3 -I "${GITHUB_ACTION_PATH}/mutation-ratchet.py" "${MODE}" "${REPORT}" "${BASELINE}" "${STRICTNESS}"
+        page=""
+        if [ "${MODE}" = check ]; then
+          if [ -n "${HTML_REPORT}" ]; then
+            page="${HTML_REPORT}"
+          elif [ -n "${ARTIFACT_NAME}" ]; then
+            directory="${RUNNER_TEMP}/mutation-ratchet"
+            if mkdir -p "${directory}" && rm -f "${directory}/mutation-ratchet.html"; then
+              page="${directory}/mutation-ratchet.html"
+              echo "page=${page}" >> "${GITHUB_OUTPUT}"
+            fi
+          fi
+        fi
+        if [ -n "${page}" ]; then
+          python3 -I "${GITHUB_ACTION_PATH}/mutation-ratchet.py" "${MODE}" "${REPORT}" "${BASELINE}" "${STRICTNESS}" "--html=${page}"
+        else
+          python3 -I "${GITHUB_ACTION_PATH}/mutation-ratchet.py" "${MODE}" "${REPORT}" "${BASELINE}" "${STRICTNESS}"
+        fi
         code=$?
         echo "exit-code=${code}" >> "${GITHUB_OUTPUT}"
 
@@ -72,8 +110,11 @@ runs:
       env:
         REPORT: ${{ inputs.report }}
         BASELINE: ${{ inputs.baseline }}
+        PAGE: ${{ steps.ratchet.outputs.page }}
       # The job summary of the check stands above; this update is the action's own, not the
-      # user's, so it writes none.
+      # user's, so it writes none. The page of the check goes into the artifact when the check
+      # wrote it: a page that could not be written leaves the artifact with the file alone, and
+      # so does a baseline file that has the name of the page.
       run: |
         set -euo pipefail
         directory="${RUNNER_TEMP}/mutation-ratchet"
@@ -82,6 +123,9 @@ runs:
         GITHUB_STEP_SUMMARY= python3 -I "${GITHUB_ACTION_PATH}/mutation-ratchet.py" update "${REPORT}" "${target}"
         cat "${target}"
         echo "path=${target}" >> "${GITHUB_OUTPUT}"
+        if [ -n "${PAGE}" ] && [ -f "${PAGE}" ] && [ "${PAGE}" != "${target}" ]; then
+          echo "page=${PAGE}" >> "${GITHUB_OUTPUT}"
+        fi
 
     # The file to upload: the rewritten one after a failed check, the written one after update.
     - name: The file to upload
@@ -100,12 +144,16 @@ runs:
           echo "path=${BASELINE}" >> "${GITHUB_OUTPUT}"
         fi
 
+    # Two files of one folder are the two files of the artifact; a line without a path, where
+    # there is no page, is none.
     - name: Upload the baseline file
       if: steps.artifact.outputs.path != ''
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: ${{ inputs.artifact-name }}
-        path: ${{ steps.artifact.outputs.path }}
+        path: |
+          ${{ steps.artifact.outputs.path }}
+          ${{ steps.rewritten.outputs.page }}
         if-no-files-found: error
 
     # Below the ratchet's section of the job summary: where the file is, once it is uploaded.
@@ -115,9 +163,12 @@ runs:
       env:
         NAME: ${{ inputs.artifact-name }}
         REWRITTEN: ${{ steps.rewritten.outputs.path }}
+        PAGE: ${{ steps.rewritten.outputs.page }}
       run: |
         set -euo pipefail
-        if [ -n "${REWRITTEN}" ]; then
+        if [ -n "${REWRITTEN}" ] && [ -n "${PAGE}" ]; then
+          printf 'The file as this run would write it is in the artifact `%s` of this run, and beside it `mutation-ratchet.html`, a page of what changed: if this is the intended state, take the file from there and commit it.\n\n' "${NAME}" >> "${GITHUB_STEP_SUMMARY}"
+        elif [ -n "${REWRITTEN}" ]; then
           printf 'The file as this run would write it is in the artifact `%s` of this run: if this is the intended state, take it from there and commit it.\n\n' "${NAME}" >> "${GITHUB_STEP_SUMMARY}"
         else
           printf 'The written file is in the artifact `%s` of this run.\n\n' "${NAME}" >> "${GITHUB_STEP_SUMMARY}"
