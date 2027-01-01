@@ -4,6 +4,8 @@ Usage: mutation-ratchet.py check <mutations.xml> <baseline file>
        mutation-ratchet.py update <mutations.xml> <baseline file>
        mutation-ratchet.py check <mutants folder> <baseline file>
        mutation-ratchet.py update <mutants folder> <baseline file>
+       mutation-ratchet.py check <report> <baseline file> [strict|lenient] --html[=<file>]
+       mutation-ratchet.py compare <older baseline file> <newer baseline file> --html=<file>
 
 The report is what the mutation testing tool left of its run. A file is read as the XML report of
 PIT (mutations.xml), a folder as the folder mutmut works in (mutants in the project).
@@ -17,10 +19,10 @@ check fails with 1 when the detected mutants of the report are not exactly the l
 file, and says for every difference what it is: a mutant that is no longer detected, one that
 is gone from the report, or a new detected one the file does not hold yet. It demands
 equality, not only "nothing lost": otherwise new code would never be protected, and a removed
-line in a pull request is what the reviewer sees. check never writes. When new detected lines
-differ from lines of the file only in the number javac gives a lambda, check says how many. A
-letter the console of the platform cannot show is printed as its number, unless the caller asked
-Python for something else (PYTHONIOENCODING).
+line in a pull request is what the reviewer sees. check never writes the baseline file. When new
+detected lines differ from lines of the file only in the number javac gives a lambda, check says
+how many. A letter the console of the platform cannot show is printed as its number, unless the
+caller asked Python for something else (PYTHONIOENCODING).
 
 update rewrites the file from the report. That is the deliberate act of accepting a new state.
 It writes UTF-8 with a line feed after every line, on every platform.
@@ -34,6 +36,26 @@ short Markdown section to it, the job summary: check its counts and a table of t
 mutants (at most 200 rows, the log holds the rest), update the number of lines it wrote. A
 summary that cannot be written is said on standard error and changes neither the exit code nor
 the log. Without the variable nothing is written.
+
+With --html, check also writes an HTML page of what it found (#90): the sentences of the log,
+and every changed mutant with its kind of change, under the class or the module its line begins
+with. The page is one file that stands alone, without a script and without anything it would
+load, and the same call on the same files writes the same bytes. --html=<file> names the file;
+--html alone writes mutation-ratchet.html beside the report, for a folder of mutmut beside the
+folder and never inside it. The word behind --html is never its file. check prints and returns
+what it does without the option. A page that cannot be written is said on standard error and
+changes neither the exit code nor the log, and a check that ends with 2 writes none. The script
+makes no folder, and it never writes the page over the baseline file or the report, nor into
+the folder of mutmut: such a call ends with 2.
+
+compare writes the same page for two baseline files: the lines the newer file no longer holds
+and its new ones. It reads no report, so it cannot tell a mutant that is no longer detected from
+one that is gone from the report. It reads each file as check reads the baseline file, ends with
+0 when it wrote the page, with or without a difference, and with 2 when it cannot read a file or
+write the page. It writes no job summary.
+
+An option is a word that starts with --, at any place behind the mode. A file whose name starts
+with -- is given with a path in front, such as ./--name.
 
 mutmut writes no report. What a run leaves is its folder: for every source file a copy that
 holds each function once as it is and once for each mutant, and beside it a result file
@@ -61,6 +83,7 @@ started from an empty folder; that is also the run that holds nothing of a sourc
 deleted since.
 """
 import ast
+import html
 import io
 import json
 import os
@@ -79,7 +102,11 @@ USAGE = ("usage: mutation-ratchet.py check|update <mutations.xml> <baseline file
          "       <mutations.xml> is the XML report of PIT, <mutants folder> the folder mutmut works in\n"
          "       [strict|lenient]  strictness of check (default strict): lenient fails only on\n"
          "       a mutant that is no longer detected; deletions and newly detected mutants\n"
-         "       are reported as information, not as a failure")
+         "       are reported as information, not as a failure\n"
+         "       [--html[=<file>]]  check also writes an HTML page of what changed: to <file>, or\n"
+         "       without a file to mutation-ratchet.html beside the report\n"
+         "       mutation-ratchet.py compare <older baseline file> <newer baseline file> --html=<file>\n"
+         "       writes an HTML page of the lines the newer file no longer holds and of its new ones")
 # What depends on the tool that wrote the report: the call a message names for a rewrite, the head of
 # a written file, and the columns the job summary shows of a line
 Tool = namedtuple("Tool", "rewrite header columns")
@@ -124,6 +151,30 @@ INTERRUPTED = frozenset((2,))
 INTERRUPTED_NOTE = "%d of the mutants that are not detected were interrupted (mutmut: check was interrupted by user)"
 # What frees a folder of the result files an earlier run left in it
 FROM_AN_EMPTY_FOLDER = "; if mutmut went on in the folder of an earlier run, start it from an empty folder"
+# The page check writes beside the report when --html names no file (#90)
+PAGE_NAME = "mutation-ratchet.html"
+# The style of a page, inside it: the page loads nothing. The kind of a change stands in words in
+# its row, and the colour of the row only repeats it (WCAG 2.2, 1.4.1 Use of Color).
+PAGE_STYLE = (
+    "body { background: #ffffff; color: #1a1a1a; font-family: sans-serif; line-height: 1.5; "
+    "margin: 2em auto; max-width: 75em; padding: 0 1em; }\n"
+    "h1 { font-size: 1.5em; }\n"
+    "h2 { font-size: 1.1em; margin-top: 2em; }\n"
+    "code { font-family: monospace; overflow-wrap: anywhere; white-space: pre-wrap; }\n"
+    "table { border-collapse: collapse; width: 100%; }\n"
+    "th, td { border: 1px solid #b0b0b0; padding: 0.3em 0.6em; text-align: left; vertical-align: top; }\n"
+    "th { background: #eeeeee; }\n"
+    "td:first-child { white-space: nowrap; }\n"
+    "tr.lost td:first-child { background: #fbe3e1; }\n"
+    "tr.gone td:first-child { background: #fdf0d0; }\n"
+    "tr.new td:first-child { background: #e0f2e4; }\n")
+# The kinds of change a page names, those of a check and those of compare, each with the class of
+# its row
+KINDS = {"no longer detected": "lost", "gone from the report": "gone", "new and detected": "new",
+         "no longer in the file": "gone", "new in the file": "new"}
+# What two versions of a baseline file cannot say
+COMPARE_LIMIT = ("A baseline file holds detected mutants only: two versions of it show that a mutant is no longer "
+                 "in the file, and not whether it is no longer detected or gone from the report")
 
 
 def stop(message):
@@ -189,6 +240,92 @@ def check_summary(tool, strictness, counted, notes, counts, pairs, rows, path):
         text += "\nand %d more, see the step log.\n" % (len(rows) - SUMMARY_ROWS)
     text += "\nIf this is the intended state, rewrite the file and commit it: %s.\n\n" % span(tool.rewrite % path)
     return text
+
+
+def code(text):
+    """A value from outside as an element of a page: a line, the name of a file, a call. It is
+    encoded for HTML, so that it is data on the page and never markup: a line of mutmut holds code
+    of the project, and a description of PIT any text."""
+    return "<code>%s</code>" % html.escape(text)
+
+
+def paragraph(words, *values):
+    """A paragraph of a page: the words, with each value from outside as code where they have %s."""
+    parts = html.escape(words).split("%s")
+    return "<p>%s%s</p>\n" % ("".join(part + code(value) for part, value in zip(parts, values)), parts[-1])
+
+
+def page(title, said, rows, closing=""):
+    """The text of a page: its title, the paragraphs before the changed lines, the lines, and the
+    paragraphs behind them.
+
+    rows are (change, mark, line) in the order of the log: the kind of the change in words, what is
+    added to these words for this line, and the line. A line stands whole, as the file has it, under
+    what it begins with, the class for PIT and the module for mutmut, as update groups the file.
+    The groups are sorted and so are the lines of a group, and the kinds of one line keep the order
+    of the log. Every row is on the page: a file has no limit as the job summary has one.
+
+    The page is one file that stands alone: its style inside it, no script and nothing it would
+    load. It holds nothing that changes from run to run, so the same call writes the same text.
+    """
+    groups = {}
+    for row in rows:
+        groups.setdefault(row[2].split(" | ", 1)[0], []).append(row)
+    lines = ""
+    for group in sorted(groups):
+        lines += ("<h2>%s</h2>\n<table>\n<thead>\n<tr><th>Change</th><th>Mutant</th></tr>\n</thead>\n<tbody>\n"
+                  % code(group))
+        for change, mark, line in sorted(groups[group], key=lambda row: row[2]):
+            lines += "<tr class=\"%s\"><td>%s</td><td>%s</td></tr>\n" % (
+                KINDS[change], html.escape(change + mark), code(line))
+        lines += "</tbody>\n</table>\n"
+    return ("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
+            "<title>%s</title>\n<style>\n%s</style>\n</head>\n<body>\n<h1>%s</h1>\n%s%s%s</body>\n</html>\n"
+            % (html.escape(title), PAGE_STYLE, html.escape(title), said, lines, closing))
+
+
+def write_page(path, text):
+    """Writes a page and returns the error that kept it from being written, or None.
+
+    UTF-8 with a line feed after every line, on every platform. The whole text is encoded before
+    the file is opened, so a page that is there stays as it is when a letter cannot be written. A
+    file that is there is written anew, and no folder is made.
+    """
+    try:
+        data = text.encode("utf-8")
+        with open(path, "wb") as handle:
+            handle.write(data)
+    except (OSError, UnicodeError) as error:
+        return error
+    return None
+
+
+def same_file(one, other):
+    """Whether two paths name one file: by the file itself where both are there, which a second
+    name of a file and a link to it are too, and by the names where one of them is not."""
+    try:
+        return os.path.samefile(one, other)
+    except (OSError, ValueError):
+        return os.path.normcase(os.path.realpath(one)) == os.path.normcase(os.path.realpath(other))
+
+
+def keep(page_file, files, report=None):
+    """Ends the call with 2 when the page would be written over a file the call reads, or into the
+    report where that is a folder: files are (what the file is, its path). The page never takes the
+    place of a file of the run, and what mutmut does with a file it does not know in its folder is
+    not measured. Nothing is read or written before."""
+    for what, path in files:
+        if same_file(page_file, path):
+            stop("will not write the HTML page over the %s %s" % (what, path))
+    if report is not None and os.path.isdir(report):
+        folder = os.path.dirname(os.path.realpath(page_file))
+        while True:
+            if same_file(folder, report):
+                stop("will not write the HTML page %s into the folder of the report %s" % (page_file, report))
+            if folder == os.path.dirname(folder):
+                break
+            folder = os.path.dirname(folder)
 
 
 def mutant_line(mutation):
@@ -371,13 +508,18 @@ def load_report(path):
     return tool, every, detected, counted, notes
 
 
+def baseline_lines(path):
+    """The lines of a baseline file, counted: without the empty ones and those that start with #."""
+    with open(path, encoding="utf-8") as handle:
+        lines = [line.strip() for line in handle]
+    return Counter(line for line in lines if line and not line.startswith("#"))
+
+
 def load_baseline(path, tool):
     try:
-        with open(path, encoding="utf-8") as handle:
-            lines = [line.strip() for line in handle]
+        return baseline_lines(path)
     except (OSError, UnicodeDecodeError) as error:
         stop("cannot read the baseline file %s: %s\nmake it with: %s" % (path, error, tool.rewrite % path))
-    return Counter(line for line in lines if line and not line.startswith("#"))
 
 
 def renumbered(of_the_file, new):
@@ -394,11 +536,26 @@ def renumbered(of_the_file, new):
     return sum(min(count, missed[line]) for line, count in without_numbers(new).items())
 
 
-def check(report, path, strictness="strict"):
+def check_page(page_file, strictness, said, rows=(), closing=""):
+    """Writes the page of a check when the call asked for one. A page that cannot be written is
+    said on standard error and changes nothing else, as a job summary that cannot be written."""
+    if page_file is None:
+        return
+    error = write_page(page_file, page("Mutation ratchet: check, %s" % strictness, said, rows, closing))
+    if error:
+        print("cannot write the HTML page %s: %s" % (page_file, error), file=sys.stderr)
+
+
+def check(report, path, strictness="strict", page_file=None):
     tool, every, detected, counted, notes = load_report(report)
     baseline = load_baseline(path, tool)
     name = os.path.basename(path)
     print("%s: %d detected mutants" % (name, sum(baseline.values())))
+    # What the page says before its list: the two states by the last part of their names, then what
+    # the log says of the report and of the file
+    said = (paragraph("The baseline file %s against the report %s.", name, os.path.basename(os.path.normpath(report)))
+            + "".join(paragraph(sentence + ".") for sentence in [counted] + notes)
+            + paragraph("%%s: %d detected mutants." % sum(baseline.values()), name))
     lost, gone, new = [], [], []
     for line in sorted(set(baseline) | set(detected)):
         missing = baseline[line] - detected[line]
@@ -414,21 +571,31 @@ def check(report, path, strictness="strict"):
         print("ratchet: the detected mutants of the report are the lines of %s" % name)
         summarise("### Mutation ratchet: check, %s\n\n%s. No difference: the detected mutants of the report "
                   "are the lines of %s.\n\n%s" % (strictness, counted, span(name), paragraphs(notes)))
+        check_page(page_file, strictness, said + paragraph(
+            "No difference: the detected mutants of the report are the lines of %s.", name))
         return 0
     counts = "%d no longer detected, %d gone from the report, %d new and detected" % (len(lost), len(gone), len(new))
-    if strictness == "lenient":
+    lenient = strictness == "lenient"
+    if lenient:
         print("ratchet: lenient: %s; only no longer detected fails the check" % counts)
     else:
         print("ratchet: %s" % counts)
+    said += paragraph(counts + ("; only no longer detected fails the check." if lenient else "."))
     # javac numbers lambdas; a line of mutmut holds code, where such a name would be a text
     pairs = renumbered(lost + gone, new) if tool is PIT else 0
     if pairs:
         print(LAMBDA_HINT % pairs)
+        said += paragraph((LAMBDA_HINT % pairs)[len("ratchet: "):] + ".")
     print("ratchet: if this is the intended state, rewrite the file and commit it: %s" % (tool.rewrite % path))
     rows = ([("no longer detected", line) for line in lost] + [("gone from the report", line) for line in gone]
             + [("new and detected", line) for line in new])
     summarise(check_summary(tool, strictness, counted, notes, counts, pairs, rows, path))
-    if strictness == "lenient" and not lost:
+    # The kinds in the words of the job summary, the two that do not fail a lenient check marked as there
+    check_page(page_file, strictness, said,
+               [(change, " (information)" if lenient and change != "no longer detected" else "", line)
+                for change, line in rows],
+               paragraph("If this is the intended state, rewrite the file and commit it: %s.", tool.rewrite % path))
+    if lenient and not lost:
         return 0
     return 1
 
@@ -456,15 +623,77 @@ def update(report, path):
     return 0
 
 
+def compare(older, newer, page_file):
+    """Writes the page of two baseline files: the lines the newer one no longer holds, and its new
+    ones. The page is the result, so a page that cannot be written ends the call with 2, as update
+    ends when it cannot write its file; a difference does not, since compare judges nothing."""
+    states = []
+    for path in (older, newer):
+        try:
+            states.append(baseline_lines(path))
+        except (OSError, UnicodeDecodeError) as error:
+            stop("cannot read the baseline file %s: %s" % (path, error))
+    old, new = states
+    names = [os.path.basename(path) for path in (older, newer)]
+    print("older: %s: %d detected mutants" % (names[0], sum(old.values())))
+    print("newer: %s: %d detected mutants" % (names[1], sum(new.values())))
+    removed, added = [], []
+    for line in sorted(set(old) | set(new)):
+        removed += [line] * max(old[line] - new[line], 0)
+        added += [line] * max(new[line] - old[line], 0)
+    counts = "%d no longer in the file, %d new in the file" % (len(removed), len(added))
+    print("compare: " + counts)
+    said = (paragraph("The older baseline file %%s (%d detected mutants) against the newer baseline file %%s "
+                      "(%d detected mutants)." % (sum(old.values()), sum(new.values())), *names)
+            + paragraph(counts + "." if removed or added else "No difference: the two files hold the same lines.")
+            + paragraph(COMPARE_LIMIT + "."))
+    rows = [("no longer in the file", "", line) for line in removed] + [("new in the file", "", line) for line in added]
+    error = write_page(page_file, page("Mutation ratchet: compare", said, rows))
+    if error:
+        stop("cannot write the HTML page %s: %s" % (page_file, error))
+    print("compare: wrote the page %s" % page_file)
+    return 0
+
+
+def options_of(words):
+    """The options of a call by their names, each with its value, and with None where it stands
+    alone. An option is --name or --name=value: the word behind an option is never its value, since
+    a check can end with a word of its own, its strictness. A wrong call: an option the script does
+    not know, an option twice, and one with = and nothing behind it."""
+    options = {}
+    for word in words:
+        name, equals, value = word.partition("=")
+        if name != "--html" or name in options or (equals and not value):
+            stop(USAGE)
+        options[name] = value if equals else None
+    return options
+
+
 def main(arguments):
-    if len(arguments) < 4 or len(arguments) > 5 or arguments[1] not in ("check", "update"):
+    mode = arguments[1] if len(arguments) > 1 else None
+    # An option is a word that starts with --, at any place behind the mode; every other word is a
+    # file or the strictness
+    options = options_of([word for word in arguments[2:] if word.startswith("--")])
+    files = [word for word in arguments[2:] if not word.startswith("--")]
+    if mode == "compare":
+        page_file = options.get("--html")
+        if len(files) != 2 or not page_file:
+            stop(USAGE)
+        keep(page_file, (("older baseline file", files[0]), ("newer baseline file", files[1])))
+        return compare(files[0], files[1], page_file)
+    if mode not in ("check", "update") or len(files) not in (2, 3) or (mode == "update" and options):
         stop(USAGE)
-    strictness = arguments[4] if len(arguments) == 5 else "strict"
+    strictness = files[2] if len(files) == 3 else "strict"
     if strictness not in ("strict", "lenient"):
         stop(USAGE)
-    if arguments[1] == "check":
-        return check(arguments[2], arguments[3], strictness)
-    return update(arguments[2], arguments[3])
+    if mode == "update":
+        return update(files[0], files[1])
+    page_file = None
+    if "--html" in options:
+        # Without a file the page stands beside the report: for a folder of mutmut beside the folder
+        page_file = options["--html"] or os.path.join(os.path.dirname(os.path.abspath(files[0])), PAGE_NAME)
+        keep(page_file, (("baseline file", files[1]), ("report", files[0])), files[0])
+    return check(files[0], files[1], strictness, page_file)
 
 
 # A line holds what the report holds, for mutmut the code of the project with whatever letters its
