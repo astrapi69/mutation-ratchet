@@ -123,14 +123,17 @@ With Gradle and the [gradle-pitest-plugin](https://github.com/szpak/gradle-pites
 | `mode` | `check` | `check` compares, `update` rewrites the file from the report |
 | `artifact-name` | `mutation-baseline` | the name of the uploaded artifact: when `check` finds a difference, the file as the run would write it, and beside it the HTML page of what changed; with `update`, the file it wrote. Empty for no upload |
 | `strictness` | `strict` | `strict` (default) fails on every difference; `lenient` fails only on a mutant that is no longer detected and reports deletions (`gone from the report`) and newly detected mutants (`new and detected`) as information |
-| `html-report` | (empty) | the file for the [HTML page](#an-html-page-of-what-changed) of a check. Empty: the page of a check that fails on a difference goes into the artifact, as `mutation-ratchet.html`, and nothing is written into the workspace. With a path: every check that does its work writes the page there, and the artifact holds the file alone |
+| `html-report` | (empty) | the file for the [HTML page](#an-html-page-of-what-changed) of a check. Empty: the page of a check that fails on a difference goes into the artifact, as `mutation-ratchet.html`, and nothing is written into the workspace; with `artifact-name` empty too, no page is written. With a path: every check that does its work writes the page there, and the artifact holds the file alone |
 
 After a check that fails on a difference the artifact holds two files: the baseline file as the run would write it,
 and `mutation-ratchet.html`, the page of what changed, so a workflow that takes every file of the artifact gets the
 page as well. With a path in `html-report` the artifact holds the file alone, as it did before there was a page. The
 folder of that path has to be there, and a relative path counts from the directory of the step, as `baseline` does. A
 check that passes, a lenient one with a difference among them, uploads nothing, and `update` uploads the file it
-wrote; neither has a page in its artifact.
+wrote; neither has a page in its artifact. The artifact holds the file under the name it has, a name that starts
+with a dot among them. The action makes the artifact in a folder of its own under the temporary directory of the
+runner; where the report is a folder of mutmut that holds that directory, the artifact has the file alone, since
+the script writes no page into the folder of the report.
 
 The output `exit-code` is 0 (no difference, or the file written), 1 (`check` found a difference) or 2 (the ratchet
 could not do its work: the report is missing, cannot be parsed or holds no mutants, the baseline file cannot be read or

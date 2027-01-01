@@ -40,7 +40,8 @@ inputs:
       the folder of the path must be there, and a relative path counts from the directory of
       the step, as baseline does. Empty (the default): the page of a check that fails on a
       difference goes into the artifact, beside the file, and nothing is written into the
-      workspace. The mode update writes no page.
+      workspace; where artifact-name is empty too, no page is written. The mode update writes
+      no page.
     required: false
     default: ''
   strictness:
