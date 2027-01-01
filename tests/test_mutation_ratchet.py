@@ -1,10 +1,12 @@
 """Black-box tests of mutation-ratchet.py: check and update against a baseline file."""
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 
-from support import fixture, run_script
+from support import SCRIPTS, environment, fixture, run_script
 
 PRICE = "io.github.astrapi69.mutantenjagd.PriceCalculator | "
 MATH_LINE = PRICE + "total | MathMutator | Replaced integer multiplication with division"
@@ -33,6 +35,16 @@ LAMBDA_MUTATION = ("<mutation detected='%s' status='%s' numberOfTestsRun='1'><so
 LAMBDA_HINT = ("ratchet: %d new and detected differ from a line of the file only in a lambda's number; "
                "javac renumbers lambdas when one is inserted or removed before others, or when javac "
                "moves from 23 to 24; see which lambdas were renamed before you rewrite the file")
+# A program for python -c that runs the script named after it, with its arguments, on a Python that
+# says it is 3.7. The modules the script imports are loaded before that, so they see the Python
+# that runs the test, and only the script meets the other version.
+AS_PYTHON_3_7 = (
+    "import ast, collections, html, io, json, os, pathlib, re, runpy, subprocess, sys, tokenize, traceback\n"
+    "import unicodedata, warnings, xml.etree.ElementTree\n"
+    "sys.version_info = collections.namedtuple('version_info', 'major minor micro releaselevel serial')"
+    "(3, 7, 17, 'final', 0)\n"
+    "sys.argv = sys.argv[1:]\n"
+    "runpy.run_path(sys.argv[0], run_name='__main__')\n")
 
 
 def read(path):
@@ -495,6 +507,21 @@ class MutationRatchetTest(unittest.TestCase):
                       "mutants of a run", header)
         self.assertIn("# mutation-ratchet.py update <mutations.xml> <this file>", header)
         self.assertFalse([line for line in header if ".github/scripts" in line or "Mutation testing" in line])
+
+    # the version of Python
+
+    def check_as_python_3_7(self, report):
+        return subprocess.run([sys.executable, "-I", "-c", AS_PYTHON_3_7, os.path.join(SCRIPTS, "mutation-ratchet.py"),
+                               "check", report, self.baseline], capture_output=True, text=True, env=environment())
+
+    def test_the_script_does_not_ask_which_python_runs_it(self):
+        """Pins what is: the script starts its work on any Python. Here one that says it is 3.7
+        runs check as every other does."""
+        done = self.check_as_python_3_7(fixture("all-detected.xml"))
+
+        self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+        self.assertIn("ratchet: the detected mutants of the report are the lines of mutation-baseline.txt\n",
+                      done.stdout)
 
 
 if __name__ == "__main__":
