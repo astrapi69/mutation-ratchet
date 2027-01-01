@@ -355,6 +355,125 @@ jobs:
           test "${CODE}" = 1
           echo "the check failed on its difference, and not on a page"
 
+      # The mode compare (#106): the page of what changed in the baseline file since a revision of
+      # git. The calls read a repository of their own, so that they do not depend on the history the
+      # checkout of this job fetched: a first state, a rewrite, and a third state that is not
+      # committed.
+      - name: A repository with a baseline file in three states
+        run: |
+          set -euo pipefail
+          repository="${RUNNER_TEMP}/repository"
+          git init --quiet "${repository}"
+          cd "${repository}"
+          commit() {
+            git add mutation-baseline.txt
+            git -c user.name=ci -c user.email=ci@example.invalid commit --quiet -m "$1"
+          }
+          printf '%s\n' 'org.example.Alpha | total | MathMutator | kept' \
+            'org.example.Alpha | total | MathMutator | taken out by the rewrite' > mutation-baseline.txt
+          commit 'the first state'
+          printf '%s\n' 'org.example.Alpha | total | MathMutator | kept' \
+            'org.example.Alpha | total | MathMutator | put in by the rewrite' > mutation-baseline.txt
+          commit 'the rewrite'
+          printf '%s\n' 'org.example.Alpha | total | MathMutator | kept' \
+            'org.example.Alpha | total | MathMutator | put in by the rewrite' \
+            'org.example.Beta | limit | MathMutator | not committed yet' > mutation-baseline.txt
+          # a second baseline file that no commit holds
+          printf '%s\n' 'org.example.Gamma | limit | MathMutator | never committed' > another-baseline.txt
+          git log --oneline
+          git status --short
+
+      - name: compare writes the page of what is not committed yet, and uploads it
+        id: compare-artifact
+        uses: ./
+        with:
+          mode: compare
+          baseline: ${{ runner.temp }}/repository/mutation-baseline.txt
+          artifact-name: page-of-compare
+
+      # A report given by mistake changes nothing: compare reads none.
+      - name: compare against the commit before the rewrite writes its page where html-report says
+        id: compare-at-a-path
+        uses: ./
+        with:
+          mode: compare
+          report: tests/fixtures/no-such-report.xml
+          baseline: ${{ runner.temp }}/repository/mutation-baseline.txt
+          revision: HEAD~1
+          html-report: ${{ runner.temp }}/page-of-compare.html
+          artifact-name: never-uploaded-by-compare
+
+      - name: compare fails with 2 for a revision git does not know
+        id: compare-unknown
+        continue-on-error: true
+        uses: ./
+        with:
+          mode: compare
+          baseline: ${{ runner.temp }}/repository/mutation-baseline.txt
+          revision: no-such-revision
+          artifact-name: never-uploaded-by-compare-either
+
+      - name: compare fails with 2 for a commit that does not hold the file
+        id: compare-no-file
+        continue-on-error: true
+        uses: ./
+        with:
+          mode: compare
+          baseline: ${{ runner.temp }}/repository/another-baseline.txt
+          html-report: ${{ runner.temp }}/never-written-by-compare.html
+
+      - name: compare fails with 2 where neither html-report nor artifact-name gives its page a place
+        id: compare-nowhere
+        continue-on-error: true
+        uses: ./
+        with:
+          mode: compare
+          baseline: ${{ runner.temp }}/repository/mutation-baseline.txt
+          artifact-name: ''
+
+      # The input report is no longer required, since compare reads none. check and update without
+      # it end as they did: with 2.
+      - name: check fails with 2 without the input report
+        id: check-without-report
+        continue-on-error: true
+        uses: ./
+        with:
+          baseline: tests/fixtures/all-detected.baseline.txt
+          artifact-name: ''
+
+      - name: The calls of compare had the expected results
+        env:
+          ARTIFACT: ${{ steps.compare-artifact.outputs.exit-code }}
+          AT_A_PATH: ${{ steps.compare-at-a-path.outputs.exit-code }}
+          PAGE: ${{ runner.temp }}/page-of-compare.html
+          UNKNOWN_OUTCOME: ${{ steps.compare-unknown.outcome }}
+          UNKNOWN: ${{ steps.compare-unknown.outputs.exit-code }}
+          NO_FILE_OUTCOME: ${{ steps.compare-no-file.outcome }}
+          NO_FILE: ${{ steps.compare-no-file.outputs.exit-code }}
+          NEVER_WRITTEN: ${{ runner.temp }}/never-written-by-compare.html
+          NOWHERE_OUTCOME: ${{ steps.compare-nowhere.outcome }}
+          NOWHERE: ${{ steps.compare-nowhere.outputs.exit-code }}
+          CHECK_WITHOUT_REPORT_OUTCOME: ${{ steps.check-without-report.outcome }}
+          CHECK_WITHOUT_REPORT: ${{ steps.check-without-report.outputs.exit-code }}
+        run: |
+          set -euo pipefail
+          test "${ARTIFACT}" = 0
+          test "${AT_A_PATH}" = 0
+          grep -F 'no longer in the file' "${PAGE}"
+          grep -F 'taken out by the rewrite' "${PAGE}"
+          grep -F 'put in by the rewrite' "${PAGE}"
+          grep -F 'not committed yet' "${PAGE}"
+          test "${UNKNOWN_OUTCOME}" = failure
+          test "${UNKNOWN}" = 2
+          test "${NO_FILE_OUTCOME}" = failure
+          test "${NO_FILE}" = 2
+          test ! -e "${NEVER_WRITTEN}"
+          test "${NOWHERE_OUTCOME}" = failure
+          test "${NOWHERE}" = 2
+          test "${CHECK_WITHOUT_REPORT_OUTCOME}" = failure
+          test "${CHECK_WITHOUT_REPORT}" = 2
+          echo "the calls of compare as expected"
+
   # The artifact of the failed check holds the 13 mutants the run still detects, the one of
   # update the 18 of the report with new tested code, and the one of the failed check on the
   # folder of mutmut the 17 mutants that run still detects.
@@ -477,3 +596,25 @@ jobs:
           test "$(find report-around -type f | wc -l)" -eq 1
           test "$(grep -v '^#' report-around/as-it-is.baseline.txt | grep -c .)" = 17
           echo "the file alone: the script writes no page into the folder of the report"
+
+      # The mode compare (#106): its artifact holds the page alone. Without a revision the older
+      # state is HEAD, so the page names the line that is not committed and not what the rewrite
+      # before it changed.
+      - name: Download the page compare uploaded
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: page-of-compare
+          path: page-of-compare
+
+      - name: It holds the page alone, with the line that is not committed yet
+        run: |
+          set -euo pipefail
+          ls -la page-of-compare
+          test "$(find page-of-compare -type f | wc -l)" -eq 1
+          grep -F 'new in the file' page-of-compare/mutation-ratchet.html
+          grep -F 'not committed yet' page-of-compare/mutation-ratchet.html
+          if grep -F 'taken out by the rewrite' page-of-compare/mutation-ratchet.html; then
+            echo "the page is against the commit before the rewrite, not against HEAD"
+            exit 1
+          fi
+          echo "the page alone, against HEAD"
