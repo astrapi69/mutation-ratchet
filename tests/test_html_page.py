@@ -5,6 +5,7 @@ A test reads a page as a browser does, with html.parser of the standard library:
 page holds, their attributes and their text, with every character reference read as its character.
 """
 import html
+import json
 import os
 import shutil
 import stat
@@ -343,6 +344,20 @@ class PageOfACheckTest(InADirectory):
         self.assertEqual([(TWICE, [("gone from the report", TWICE_LINE), ("gone from the report", TWICE_LINE)])],
                          self.read_page().groups)
 
+    def test_every_changed_line_is_on_the_page_where_the_job_summary_holds_the_first_200(self):
+        """A file has no limit as the job summary has one: 250 lines that are gone are 250 rows."""
+        gone = [line(ALPHA, "gone %03d" % number) for number in range(250)]
+        self.file_of("mutation-baseline.txt", line(ALPHA, "kept"), *gone)
+        report = self.report(mutation(ALPHA, "kept"))
+
+        done = self.check(report, "--html=" + self.page, summary=self.summary)
+
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertIn("\nand 50 more, see the step log.\n", read(self.summary))
+        page = self.read_page()
+        self.assertIn("0 no longer detected, 250 gone from the report, 0 new and detected.", page.texts("p"))
+        self.assertEqual([(ALPHA, [("gone from the report", each) for each in gone])], page.groups)
+
     def test_the_sentence_on_lambdas_stands_behind_the_counts(self):
         done = self.check(fixture("lambda-renamed.xml"), "--html=" + self.page,
                           baseline=fixture("lambda-renamed.baseline.txt"))
@@ -479,6 +494,23 @@ class WhereThePageGoesTest(InADirectory):
                 self.assertEqual(1, len(self.read_page().groups))
                 os.remove(self.page)
 
+    def test_the_word_behind_an_option_is_the_strictness_and_never_the_file_of_the_page(self):
+        """Three new mutants and none that is no longer detected: the check passes only when it is
+        lenient, so its result shows that the word behind the option was read as the strictness."""
+        report = self.copy("new-tested-code.xml", "reports", "mutations.xml")
+        beside = self.path("reports", "mutation-ratchet.html")
+        for option, page in (("--html", beside), ("--html=" + self.page, self.page)):
+            with self.subTest(option=option):
+                plain = self.check(report, "lenient", cwd=self.directory.name)
+
+                done = self.check(report, option, "lenient", cwd=self.directory.name)
+
+                self.assertEqual((0, plain.stdout, plain.stderr), (done.returncode, done.stdout, done.stderr))
+                self.assertEqual([page], pages_below(self.directory.name))
+                self.assertEqual(["Mutation ratchet: check, lenient"], self.read_page(page).texts("h1"))
+                self.assertFalse(os.path.exists(self.path("lenient")))
+                os.remove(page)
+
     def test_a_page_that_is_there_is_written_anew(self):
         self.write("page.html", "the page of an earlier call\n" * 2000)
 
@@ -534,6 +566,24 @@ class WhereThePageGoesTest(InADirectory):
 
                 self.assertEqual((2, plain.stdout, plain.stderr), (done.returncode, done.stdout, done.stderr))
                 self.assertFalse(os.path.exists(self.page))
+
+    def test_a_run_of_mutmut_that_is_not_finished_writes_no_page(self):
+        """A mutant without an exit code is one mutmut has not checked yet: the check ends with 2."""
+        baseline = self.copy(os.path.join("mutmut", "as-it-is.baseline.txt"), "mutation-baseline.txt")
+        folder = self.mutants("as-it-is")
+        meta = os.path.join(folder, "shop", "age_check.py.meta")
+        with open(meta, encoding="utf-8") as handle:
+            results = json.load(handle)
+        results["exit_code_by_key"][sorted(results["exit_code_by_key"])[0]] = None
+        with open(meta, "w", encoding="utf-8") as handle:
+            json.dump(results, handle)
+        plain = self.check(folder, baseline=baseline)
+
+        done = self.check(folder, "--html=" + self.page, baseline=baseline)
+
+        self.assertEqual((2, "", plain.stderr), (done.returncode, done.stdout, done.stderr))
+        self.assertIn("is not finished: 1 of 18 mutants are not checked", done.stderr)
+        self.assertFalse(os.path.exists(self.page))
 
     def test_a_check_that_ends_with_2_leaves_the_page_of_an_earlier_call_as_it_is(self):
         self.write("page.html", "the page of an earlier call\n")
