@@ -69,7 +69,10 @@ runs:
     # when the action uploads, the check writes it into the folder the artifact is made of,
     # outside the workspace; the script makes no folder, so the folder is made here, a new one
     # for every call of the action: a page in the artifact is the page of this check or none.
-    # Where the folder cannot be made, the check runs without a page.
+    #
+    # Nobody asked for that page, so it never stops a check. The script ends with 2 for a page
+    # inside the folder that is the report, so where the folder of the artifact lies there, the
+    # check runs without a page, and so it does where the folder cannot be made.
     - name: Ratchet
       id: ratchet
       shell: bash
@@ -82,6 +85,20 @@ runs:
         ARTIFACT_NAME: ${{ inputs.artifact-name }}
       run: |
         set +e
+        # Whether a folder is the folder that is the report or lies in it: each folder from it
+        # upwards is compared with the report as the file it is, whatever its path says, as the
+        # script compares them. A folder whose place cannot be told counts as lying in it.
+        in_the_report() {
+          local folder parent
+          [ -d "${REPORT}" ] || return 1
+          folder="$(cd "$1" && pwd -P)" || return 0
+          while ! [ "${folder}" -ef "${REPORT}" ]; do
+            parent="$(dirname "${folder}")"
+            [ "${parent}" != "${folder}" ] || return 1
+            folder="${parent}"
+          done
+          return 0
+        }
         page=""
         if [ "${MODE}" = check ]; then
           if [ -n "${HTML_REPORT}" ]; then
@@ -89,8 +106,10 @@ runs:
           elif [ -n "${ARTIFACT_NAME}" ]; then
             if folder="$(mktemp -d "${RUNNER_TEMP}/mutation-ratchet.XXXXXX")"; then
               echo "folder=${folder}" >> "${GITHUB_OUTPUT}"
-              page="${folder}/mutation-ratchet.html"
-              echo "page=${page}" >> "${GITHUB_OUTPUT}"
+              if ! in_the_report "${folder}"; then
+                page="${folder}/mutation-ratchet.html"
+                echo "page=${page}" >> "${GITHUB_OUTPUT}"
+              fi
             fi
           fi
         fi
