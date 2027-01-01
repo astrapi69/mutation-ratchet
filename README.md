@@ -59,7 +59,7 @@ Three steps to make every change to the detected mutants visible in a pull reque
      run: mvn -B test-compile org.pitest:pitest-maven:mutationCoverage -DoutputFormats=HTML,XML
 
    - name: Mutation ratchet
-     uses: astrapi69/mutation-ratchet@73b13e8e7999ef593ebf4256f7496010f63b0521 # v1.3.0
+     uses: astrapi69/mutation-ratchet@a07c797ffff4129634d280752776e171a8a8dad2 # v1.4.0
      with:
        report: target/pit-reports/mutations.xml
        baseline: mutation-baseline.txt
@@ -106,7 +106,7 @@ the output format XML, then the action:
   run: mvn -B test-compile org.pitest:pitest-maven:mutationCoverage -DoutputFormats=HTML,XML
 
 - name: Mutation ratchet
-  uses: astrapi69/mutation-ratchet@73b13e8e7999ef593ebf4256f7496010f63b0521 # v1.3.0
+  uses: astrapi69/mutation-ratchet@a07c797ffff4129634d280752776e171a8a8dad2 # v1.4.0
   with:
     report: target/pit-reports/mutations.xml
     baseline: mutation-baseline.txt
@@ -160,7 +160,7 @@ From version 1.1.0, on Maven Central. Name the plugin in the POM:
 <plugin>
   <groupId>io.github.astrapi69</groupId>
   <artifactId>mutation-ratchet-maven-plugin</artifactId>
-  <version>1.3.0</version>
+  <version>1.4.0</version>
 </plugin>
 ```
 
@@ -239,7 +239,7 @@ Every module that names the plugin has its own `report` and `baseline`:
 <plugin>
   <groupId>io.github.astrapi69</groupId>
   <artifactId>mutation-ratchet-maven-plugin</artifactId>
-  <version>1.3.0</version>
+  <version>1.4.0</version>
   <configuration>
     <report>target/pit-reports/mutations.xml</report>
     <baseline>mutation-baseline.txt</baseline>
@@ -252,7 +252,7 @@ Every module that names the plugin has its own `report` and `baseline`:
 <plugin>
   <groupId>io.github.astrapi69</groupId>
   <artifactId>mutation-ratchet-maven-plugin</artifactId>
-  <version>1.3.0</version>
+  <version>1.4.0</version>
   <configuration>
     <report>custom-pit/mutations.xml</report>
     <baseline>config/ratchet/detected-mutants.txt</baseline>
@@ -275,7 +275,7 @@ place:
 plugins {
     id 'java'
     id 'info.solidsoft.pitest' version '1.19.0'
-    id 'io.github.astrapi69.mutation-ratchet' version '1.3.0'
+    id 'io.github.astrapi69.mutation-ratchet' version '1.4.0'
 }
 
 pitest {
@@ -327,7 +327,7 @@ include 'lib'
 
 app/build.gradle
 plugins {
-    id 'io.github.astrapi69.mutation-ratchet' version '1.3.0'
+    id 'io.github.astrapi69.mutation-ratchet' version '1.4.0'
 }
 mutationRatchet {
     report = layout.projectDirectory.file('pit/mutations.xml')
@@ -336,7 +336,7 @@ mutationRatchet {
 
 lib/build.gradle
 plugins {
-    id 'io.github.astrapi69.mutation-ratchet' version '1.3.0'
+    id 'io.github.astrapi69.mutation-ratchet' version '1.4.0'
 }
 mutationRatchet {
     report = layout.projectDirectory.file('custom-pit/mutations.xml')
@@ -395,7 +395,7 @@ python3 mutation-ratchet.py check mutants mutation-baseline.txt
   run: mutmut run
 
 - name: Mutation ratchet
-  uses: astrapi69/mutation-ratchet@<the full SHA of v1.4.0 or of a later release>
+  uses: astrapi69/mutation-ratchet@a07c797ffff4129634d280752776e171a8a8dad2 # v1.4.0
   with:
     report: mutants
     baseline: mutation-baseline.txt
@@ -826,11 +826,13 @@ v1.1.0 is reproducible only in part (run 48812303723, 2026-12-11):
   language of the build (`de_DE.UTF-8` in the second), and the 3 module files, which record the size and checksums of
   those javadoc jars.
 
-Since #38 the build sets the javadoc's language. v1.2.1 and v1.3.0 are reproducible in full (the job
-`reproducible-build` of the Publish runs 49550297256, 2026-12-15, and 49845730169, 2026-12-16): in each, the two
-builds agree in 16 of 16 files, and the first build equals what Maven Central serves in all 10 files of the core and
-the Maven plugin, and what the Gradle Plugin Portal serves in the 5 files of the Gradle plugin. The Portal's own
-marker POM is compared by the coordinates it declares and declares the same. 1.2.0 was tagged but never published.
+Since #38 the build sets the javadoc's language. v1.2.1, v1.3.0 and v1.4.0 are reproducible in full (the job
+`reproducible-build` of the Publish runs 49550297256, 2026-12-15, 49845730169, 2026-12-16, and 53137613816,
+2027-01-01): in each, the two builds agree in 16 of 16 files, and the first build equals what Maven Central serves in
+all 10 files of the core and the Maven plugin, and what the Gradle Plugin Portal serves in the 5 files of the Gradle
+plugin. The Portal's own marker POM is compared by the coordinates it declares and declares the same. For v1.4.0
+that is the second attempt of the job: the first ended before a file was compared, since Gradle did not find a plugin
+of the build. 1.2.0 was tagged but never published.
 
 ## License
 
