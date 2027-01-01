@@ -1,5 +1,5 @@
 name: Mutation ratchet
-description: Fails when the mutants PIT detected are not those of the last accepted run, kept as a file in the repository.
+description: Fails when the mutants PIT or mutmut detected are not those of the last accepted run, a file in the repository.
 author: Asterios Raptis
 branding:
   icon: lock
@@ -9,7 +9,9 @@ inputs:
   report:
     description: >-
       PIT's XML report, mutations.xml (Maven: target/pit-reports/mutations.xml, Gradle:
-      build/reports/pitest/mutations.xml). PIT writes it with the output format XML.
+      build/reports/pitest/mutations.xml). PIT writes it with the output format XML. Or, for a
+      Python project, the folder mutmut works in (mutants). A file is read as the report of PIT,
+      a folder as the folder of mutmut.
     required: true
   baseline:
     description: The file with the detected mutants of the last accepted run.
@@ -24,10 +26,24 @@ inputs:
   artifact-name:
     description: >-
       The artifact for the file: when check finds a difference, the file as this run would
-      write it, and in the mode update the written file, so that nobody has to run PIT locally
-      to accept a new state or to make the first file. Empty for no upload.
+      write it, and in the mode update the written file, so that nobody has to run the mutation
+      tests locally to accept a new state or to make the first file. Beside the file of a failed
+      check the artifact holds mutation-ratchet.html, the HTML page of what changed, unless
+      html-report names a file for that page. Empty for no upload.
     required: false
     default: mutation-baseline
+  html-report:
+    description: >-
+      The file for the HTML page of a check: what changed in the baseline file, every changed
+      mutant with its kind of change. With a path, every check that does its work writes the
+      page there, whether it finds a difference or not, and the artifact holds the file alone;
+      the folder of the path must be there, and a relative path counts from the directory of
+      the step, as baseline does. Empty (the default): the page of a check that fails on a
+      difference goes into the artifact, beside the file, and nothing is written into the
+      workspace; where artifact-name is empty too, no page is written. The mode update writes
+      no page.
+    required: false
+    default: ''
   strictness:
     description: >-
       How strictly check treats differences: strict (the default) fails on every difference;
@@ -49,6 +65,15 @@ runs:
     # The inputs reach the script as environment variables, never as ${{ }} inside the command.
     # The step records the exit code and succeeds, so that the steps below run without relying
     # on status functions; the last step fails the action with that code.
+    #
+    # The HTML page of a check: where html-report names a file, the check writes it there. Else,
+    # when the action uploads, the check writes it into the folder the artifact is made of,
+    # outside the workspace; the script makes no folder, so the folder is made here, a new one
+    # for every call of the action: a page in the artifact is the page of this check or none.
+    #
+    # Nobody asked for that page, so it never stops a check. The script ends with 2 for a page
+    # inside the folder that is the report, so where the folder of the artifact lies there, the
+    # check runs without a page, and so it does where the folder cannot be made.
     - name: Ratchet
       id: ratchet
       shell: bash
@@ -57,9 +82,43 @@ runs:
         REPORT: ${{ inputs.report }}
         BASELINE: ${{ inputs.baseline }}
         STRICTNESS: ${{ inputs.strictness }}
+        HTML_REPORT: ${{ inputs.html-report }}
+        ARTIFACT_NAME: ${{ inputs.artifact-name }}
       run: |
         set +e
-        python3 -I "${GITHUB_ACTION_PATH}/mutation-ratchet.py" "${MODE}" "${REPORT}" "${BASELINE}" "${STRICTNESS}"
+        # Whether a folder is the folder that is the report or lies in it: each folder from it
+        # upwards is compared with the report as the file it is, whatever its path says, as the
+        # script compares them. A folder whose place cannot be told counts as lying in it.
+        in_the_report() {
+          local folder parent
+          [ -d "${REPORT}" ] || return 1
+          folder="$(cd "$1" && pwd -P)" || return 0
+          while ! [ "${folder}" -ef "${REPORT}" ]; do
+            parent="$(dirname "${folder}")"
+            [ "${parent}" != "${folder}" ] || return 1
+            folder="${parent}"
+          done
+          return 0
+        }
+        page=""
+        if [ "${MODE}" = check ]; then
+          if [ -n "${HTML_REPORT}" ]; then
+            page="${HTML_REPORT}"
+          elif [ -n "${ARTIFACT_NAME}" ]; then
+            if folder="$(mktemp -d "${RUNNER_TEMP}/mutation-ratchet.XXXXXX")"; then
+              echo "folder=${folder}" >> "${GITHUB_OUTPUT}"
+              if ! in_the_report "${folder}"; then
+                page="${folder}/mutation-ratchet.html"
+                echo "page=${page}" >> "${GITHUB_OUTPUT}"
+              fi
+            fi
+          fi
+        fi
+        if [ -n "${page}" ]; then
+          python3 -I "${GITHUB_ACTION_PATH}/mutation-ratchet.py" "${MODE}" "${REPORT}" "${BASELINE}" "${STRICTNESS}" "--html=${page}"
+        else
+          python3 -I "${GITHUB_ACTION_PATH}/mutation-ratchet.py" "${MODE}" "${REPORT}" "${BASELINE}" "${STRICTNESS}"
+        fi
         code=$?
         echo "exit-code=${code}" >> "${GITHUB_OUTPUT}"
 
@@ -70,39 +129,80 @@ runs:
       env:
         REPORT: ${{ inputs.report }}
         BASELINE: ${{ inputs.baseline }}
+        FOLDER: ${{ steps.ratchet.outputs.folder }}
+        PAGE: ${{ steps.ratchet.outputs.page }}
+      # The job summary of the check stands above; this update is the action's own, not the
+      # user's, so it writes none. The file goes into the folder of the artifact, where the page
+      # of the check is when the check wrote it there; without that folder, a new one is made.
+      # The step names the page for the job summary only when the page is there, and not where
+      # the baseline file has the name of the page: the file is then written over it.
       run: |
         set -euo pipefail
-        directory="${RUNNER_TEMP}/mutation-ratchet"
-        mkdir -p "${directory}"
-        target="${directory}/$(basename "${BASELINE}")"
-        python3 -I "${GITHUB_ACTION_PATH}/mutation-ratchet.py" update "${REPORT}" "${target}"
+        folder="${FOLDER}"
+        if [ -z "${folder}" ]; then
+          folder="$(mktemp -d "${RUNNER_TEMP}/mutation-ratchet.XXXXXX")"
+        fi
+        target="${folder}/$(basename "${BASELINE}")"
+        GITHUB_STEP_SUMMARY= python3 -I "${GITHUB_ACTION_PATH}/mutation-ratchet.py" update "${REPORT}" "${target}"
         cat "${target}"
         echo "path=${target}" >> "${GITHUB_OUTPUT}"
+        echo "folder=${folder}" >> "${GITHUB_OUTPUT}"
+        if [ -n "${PAGE}" ] && [ -f "${PAGE}" ] && ! [ "${PAGE}" -ef "${target}" ]; then
+          echo "page=${PAGE}" >> "${GITHUB_OUTPUT}"
+        fi
 
-    # The file to upload: the rewritten one after a failed check, the written one after update.
-    - name: The file to upload
+    # What to upload: the folder of the artifact. After a failed check it holds the rewritten file
+    # and the page of the check, when the check wrote it there; after update, a copy of the
+    # written file in a folder of its own.
+    - name: The folder to upload
       id: artifact
       if: inputs.artifact-name != ''
       shell: bash
       env:
         CODE: ${{ steps.ratchet.outputs.exit-code }}
         MODE: ${{ inputs.mode }}
-        REWRITTEN: ${{ steps.rewritten.outputs.path }}
+        REWRITTEN: ${{ steps.rewritten.outputs.folder }}
         BASELINE: ${{ inputs.baseline }}
       run: |
+        set -euo pipefail
         if [ -n "${REWRITTEN}" ]; then
           echo "path=${REWRITTEN}" >> "${GITHUB_OUTPUT}"
         elif [ "${MODE}" = update ] && [ "${CODE}" = 0 ]; then
-          echo "path=${BASELINE}" >> "${GITHUB_OUTPUT}"
+          folder="$(mktemp -d "${RUNNER_TEMP}/mutation-ratchet.XXXXXX")"
+          cp -- "${BASELINE}" "${folder}/"
+          echo "path=${folder}" >> "${GITHUB_OUTPUT}"
         fi
 
+    # The folder is uploaded, not its files by their paths: upload-artifact reads a path as a
+    # pattern, so a file whose name holds the signs of a pattern is not found by its path; and it
+    # leaves out a file whose name starts with a dot unless include-hidden-files says otherwise.
+    # A folder of the action's own, with a name it chose, holds every file under any name.
     - name: Upload the baseline file
       if: steps.artifact.outputs.path != ''
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: ${{ inputs.artifact-name }}
         path: ${{ steps.artifact.outputs.path }}
+        include-hidden-files: true
         if-no-files-found: error
+
+    # Below the ratchet's section of the job summary: where the file is, once it is uploaded.
+    - name: Name the artifact in the job summary
+      if: steps.artifact.outputs.path != ''
+      shell: bash
+      env:
+        NAME: ${{ inputs.artifact-name }}
+        REWRITTEN: ${{ steps.rewritten.outputs.path }}
+        PAGE: ${{ steps.rewritten.outputs.page }}
+      run: |
+        set -euo pipefail
+        if [ -n "${REWRITTEN}" ] && [ -n "${PAGE}" ]; then
+          printf 'The file as this run would write it is in the artifact `%s` of this run, and beside it `mutation-ratchet.html`, a page of what changed: if this is the intended state, take the file from there and commit it.\n\n' "${NAME}" >> "${GITHUB_STEP_SUMMARY}"
+        elif [ -n "${REWRITTEN}" ]; then
+          printf 'The file as this run would write it is in the artifact `%s` of this run: if this is the intended state, take it from there and commit it.\n\n' "${NAME}" >> "${GITHUB_STEP_SUMMARY}"
+        else
+          printf 'The written file is in the artifact `%s` of this run.\n\n' "${NAME}" >> "${GITHUB_STEP_SUMMARY}"
+        fi
 
     - name: Result
       if: steps.ratchet.outputs.exit-code != '0'

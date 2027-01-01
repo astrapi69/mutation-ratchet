@@ -1,0 +1,28 @@
+{
+    "exit_code_by_key": {
+        "shop.units.x_\u00b5g__mutmut_1": 33,
+        "shop.units.x_\u00b5g__mutmut_2": 33
+    },
+    "hash_by_function_name": {},
+    "type_check_error_by_key": {},
+    "durations_by_key": {},
+    "estimated_durations_by_key": {
+        "shop.units.x_\u00b5g__mutmut_1": 0,
+        "shop.units.x_\u00b5g__mutmut_2": 0
+    },
+    "source_span_by_key": {
+        "shop.units.x_\u00b5g__mutmut_1": [
+            5,
+            11,
+            5,
+            26
+        ],
+        "shop.units.x_\u00b5g__mutmut_2": [
+            5,
+            19,
+            5,
+            26
+        ]
+    },
+    "removed_span_by_key": {}
+}

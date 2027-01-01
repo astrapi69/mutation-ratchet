@@ -30,20 +30,31 @@ import static io.github.astrapi69.mutation.ratchet.Scripted.read;
 import static io.github.astrapi69.mutation.ratchet.Scripted.write;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -70,6 +81,12 @@ class MutationRatchetTest
 		PRICE + "totalWithShipping | PrimitiveReturnsMutator | replaced int return with 0 for "
 			+ "io/github/astrapi69/mutantenjagd/PriceCalculator::totalWithShipping");
 	static final String TWICE_LINE = "org.example.Twice | limit | NegateConditionalsMutator | negated conditional";
+
+	/**
+	 * A name that is no path on any platform, for its NUL character; on Windows a name with a
+	 * question mark is none either, and an environment variable can hold that one
+	 */
+	static final String NO_PATH = "step\0summary.md";
 
 	@TempDir
 	Path directory;
@@ -279,6 +296,28 @@ class MutationRatchetTest
 		assertEquals(List.of(TWICE_LINE), mutantLines(target));
 	}
 
+	/**
+	 * A report that a tool has indented: every field starts with white space. The line as a whole
+	 * is stripped only at its ends, so the method, the mutator without a dot and the description
+	 * are where white space at the start of a field would show
+	 */
+	@Test
+	void whiteSpaceAtTheStartOfAFieldIsNotInTheLine()
+	{
+		Path report = write(directory.resolve("indented.xml"),
+			"<mutations><mutation detected=\"true\">"
+				+ "<mutatedClass>\n\t org.example.Twice</mutatedClass>"
+				+ "<mutatedMethod>\n\t limit</mutatedMethod>"
+				+ "<mutator>\n\t NegateConditionalsMutator</mutator>"
+				+ "<description>\u00a0 negated conditional</description>"
+				+ "</mutation></mutations>");
+		Path target = directory.resolve("indented.txt");
+
+		Scripted.update(report, target);
+
+		assertEquals(List.of(TWICE_LINE), mutantLines(target));
+	}
+
 	@Test
 	void checkNeverWritesTheFile()
 	{
@@ -410,6 +449,80 @@ class MutationRatchetTest
 		assertTrue(done.stderr().startsWith(stderrStartsWith + report + ": "), done.stderr());
 		assertEquals("", done.stdout());
 		assertContainsNot("ratchet:", done.stdout());
+	}
+
+	/**
+	 * The parser of the JDK prints a problem it finds to the standard error stream of the process
+	 * unless it is told otherwise. The core says what is wrong in its own line and nowhere else
+	 */
+	@Test
+	void aReportThatIsNotXmlLeavesTheStandardErrorStreamOfTheProcessEmpty()
+	{
+		Path report = write(directory.resolve("not-xml.xml"), "<mutations><mutation");
+		PrintStream before = System.err;
+		ByteArrayOutputStream printed = new ByteArrayOutputStream();
+		Done done;
+		System.setErr(new PrintStream(printed, true, StandardCharsets.UTF_8));
+		try
+		{
+			done = check(report);
+		}
+		finally
+		{
+			System.setErr(before);
+		}
+
+		assertEquals(Outcome.CANNOT_WORK, done.outcome());
+		assertTrue(done.stderr().startsWith("cannot read the report " + report + ": "),
+			done.stderr());
+		assertEquals("", printed.toString(StandardCharsets.UTF_8));
+	}
+
+	/**
+	 * A report its user may not read. Windows has no such permissions of a file, and the user root
+	 * reads every file
+	 */
+	@Test
+	@DisabledOnOs(OS.WINDOWS)
+	void aReportThatMayNotBeReadCannotWork() throws IOException
+	{
+		Path report = Files.copy(fixture("all-detected.xml"), directory.resolve("locked.xml"));
+		Files.setPosixFilePermissions(report, Set.of());
+		Done done;
+		try
+		{
+			assumeFalse(Files.isReadable(report), "needs a file its user cannot read");
+			done = check(report);
+		}
+		finally
+		{
+			Files.setPosixFilePermissions(report, PosixFilePermissions.fromString("rw-------"));
+		}
+
+		assertEquals(Outcome.CANNOT_WORK, done.outcome());
+		assertEquals("cannot read the report " + report + ": access denied\n", done.stderr());
+		assertEquals("", done.stdout());
+	}
+
+	/**
+	 * Where the core has no words of its own for what went wrong, the reason is the message of the
+	 * JDK, in the words of the platform, and not the name of the exception. A directory in the
+	 * place of the report is such a case; on Windows it is an access the platform denies
+	 */
+	@Test
+	void theReasonOfAReportThatIsADirectoryIsNotTheNameOfAnException() throws IOException
+	{
+		Path report = Files.createDirectory(directory.resolve("a-directory.xml"));
+		String start = "cannot read the report " + report + ": ";
+
+		Done done = check(report);
+
+		assertEquals(Outcome.CANNOT_WORK, done.outcome());
+		assertTrue(done.stderr().startsWith(start), done.stderr());
+		String reason = done.stderr().substring(start.length()).strip();
+		assertFalse(reason.isEmpty(), done.stderr());
+		assertFalse(reason.matches("\\w*(Exception|Error)"), done.stderr());
+		assertEquals("", done.stdout());
 	}
 
 	@Test
@@ -678,6 +791,204 @@ class MutationRatchetTest
 			read(baseline));
 	}
 
+	// the job summary (#75): the script's tests of it are in tests/test_job_summary.py, and the
+	// conformance tests hold the two summaries against each other
+
+	Path summary()
+	{
+		return directory.resolve("step-summary.md");
+	}
+
+	@Test
+	void aCheckWithoutADifferenceWritesOneLineToTheJobSummary()
+	{
+		Done done = Scripted.check(fixture("all-detected.xml"), baseline, Strictness.STRICT,
+			summary());
+
+		assertEquals(Outcome.OK, done.outcome());
+		assertEquals("### Mutation ratchet: check, strict\n\n"
+			+ "15 of 15 mutants detected (100%). No difference: the detected mutants of the report "
+			+ "are the lines of `mutation-baseline.txt`.\n\n", read(summary()));
+	}
+
+	@Test
+	void aFailedCheckWritesATableOfTheChangedMutantsToTheJobSummary()
+	{
+		Done done = Scripted.check(fixture("test-class-deleted.xml"), baseline, Strictness.STRICT,
+			summary());
+
+		assertEquals(Outcome.DIFFERENT, done.outcome());
+		assertEquals("### Mutation ratchet: check, strict\n\n"
+			+ "13 of 15 mutants detected (87%). 2 no longer detected, 0 gone from the report, "
+			+ "0 new and detected.\n\n" + "| Change | Class | Method | Mutator | Description |\n"
+			+ "| --- | --- | --- | --- | --- |\n"
+			+ "| no longer detected | `io.github.astrapi69.mutantenjagd.PriceCalculator` | `total` | "
+			+ "`MathMutator` | `Replaced integer multiplication with division` |\n"
+			+ "| no longer detected | `io.github.astrapi69.mutantenjagd.PriceCalculator` | `total` | "
+			+ "`PrimitiveReturnsMutator` | `replaced int return with 0 for "
+			+ "io/github/astrapi69/mutantenjagd/PriceCalculator::total` |\n\n"
+			+ "If this is the intended state, rewrite the file and commit it: "
+			+ "`mutation-ratchet.py update <mutations.xml> " + baseline + "`.\n\n",
+			read(summary()));
+	}
+
+	@Test
+	void aLenientCheckMarksTheRowsThatDoNotFailItAsInformation()
+	{
+		Done done = Scripted.check(fixture("new-tested-code.xml"), baseline, Strictness.LENIENT,
+			summary());
+
+		assertEquals(Outcome.OK, done.outcome());
+		assertContains("### Mutation ratchet: check, lenient\n\n", read(summary()));
+		assertContains("3 new and detected; only no longer detected fails the check.\n\n",
+			read(summary()));
+		assertEquals(3, count(read(summary()), "| new and detected (information) | "));
+	}
+
+	@Test
+	void updateWritesOneLineWithTheNumberOfLinesWrittenToTheJobSummary()
+	{
+		Done done = Scripted.update(fixture("new-tested-code.xml"), baseline, summary());
+
+		assertEquals(Outcome.OK, done.outcome());
+		assertEquals("### Mutation ratchet: update\n\n18 of 18 mutants detected (100%). "
+			+ "`mutation-baseline.txt` written with 18 detected mutants.\n\n", read(summary()));
+	}
+
+	@Test
+	void theJobSummaryIsAppendedToWhatTheFileHolds()
+	{
+		write(summary(), "## Before\n\n");
+
+		Scripted.check(fixture("all-detected.xml"), baseline, Strictness.STRICT, summary());
+		Scripted.update(fixture("all-detected.xml"), baseline, summary());
+
+		assertTrue(read(summary()).startsWith(
+			"## Before\n\n### Mutation ratchet: check, strict\n\n15 of 15 "), read(summary()));
+		assertTrue(
+			read(summary()).endsWith(".\n\n### Mutation ratchet: update\n\n15 of 15 mutants "
+				+ "detected (100%). `mutation-baseline.txt` written with 15 detected mutants.\n\n"),
+			read(summary()));
+	}
+
+	@Test
+	void aJobSummaryThatCannotBeWrittenLeavesTheOutcomeAndTheLogAsTheyAre()
+	{
+		Done clean = Scripted.check(fixture("all-detected.xml"), baseline, Strictness.STRICT,
+			directory);
+		Done failed = Scripted.check(fixture("test-class-deleted.xml"), baseline, Strictness.STRICT,
+			directory);
+
+		assertEquals(Outcome.OK, clean.outcome());
+		assertEquals(Outcome.DIFFERENT, failed.outcome());
+		for (Done done : List.of(clean, failed))
+		{
+			assertTrue(done.stderr().startsWith("cannot write the job summary " + directory + ": "),
+				done.stderr());
+			assertEquals(1, count(done.stderr(), "\n"), done.stderr());
+		}
+		assertEquals(check(fixture("all-detected.xml")).stdout(), clean.stdout());
+		assertEquals(check(fixture("test-class-deleted.xml")).stdout(), failed.stdout());
+	}
+
+	@Test
+	void aCheckThatCannotWorkWritesNoJobSummary()
+	{
+		Done done = Scripted.check(fixture("all-detected.xml"), directory.resolve("missing.txt"),
+			Strictness.STRICT, summary());
+
+		assertEquals(Outcome.CANNOT_WORK, done.outcome());
+		assertFalse(Files.exists(summary()));
+	}
+
+	@Test
+	void withJobSummaryLeavesTheRatchetItIsCalledOnWithoutOne()
+	{
+		MutationRatchet ratchet = new MutationRatchet(path -> path, line -> {
+		}, line -> {
+		});
+
+		MutationRatchet withSummary = ratchet.withJobSummary(summary());
+		ratchet.check(fixture("all-detected.xml"), baseline);
+
+		assertFalse(Files.exists(summary()));
+		assertEquals(Outcome.OK, withSummary.check(fixture("all-detected.xml"), baseline));
+		assertTrue(Files.exists(summary()));
+	}
+
+	@Test
+	void withJobSummaryFromTakesTheFileThatGitHubActionsNames()
+	{
+		MutationRatchet ratchet = new MutationRatchet(path -> path, line -> {
+		}, line -> {
+		}).withJobSummaryFrom(Map.of("GITHUB_STEP_SUMMARY", summary().toString(), "OTHER", "x"));
+
+		ratchet.check(fixture("all-detected.xml"), baseline);
+
+		assertTrue(read(summary()).startsWith("### Mutation ratchet: check, strict\n\n"),
+			read(summary()));
+	}
+
+	@Test
+	void withJobSummaryFromWritesNoneWithoutTheVariableOrWithAnEmptyOne()
+	{
+		MutationRatchet ratchet = new MutationRatchet(path -> path, line -> {
+		}, line -> {
+		});
+
+		assertSame(ratchet, ratchet.withJobSummaryFrom(Map.of()));
+		assertSame(ratchet, ratchet.withJobSummaryFrom(Map.of("GITHUB_STEP_SUMMARY", "")));
+	}
+
+	@Test
+	void aJobSummaryNamedByNoPathIsSaidAndChangesNothingElse()
+	{
+		// the JDK has no path for the name, which the ratchet is to take as it takes a file it
+		// cannot write
+		assertThrows(InvalidPathException.class, () -> Path.of(NO_PATH));
+		for (String report : List.of("all-detected.xml", "test-class-deleted.xml"))
+		{
+			List<String> plainOut = new ArrayList<>();
+			List<String> plainErr = new ArrayList<>();
+			List<String> out = new ArrayList<>();
+			List<String> err = new ArrayList<>();
+			Outcome plain = new MutationRatchet(path -> path, plainOut::add, plainErr::add)
+				.check(fixture(report), baseline);
+
+			Outcome outcome = new MutationRatchet(path -> path, out::add, err::add)
+				.withJobSummaryFrom(Map.of("GITHUB_STEP_SUMMARY", NO_PATH))
+				.check(fixture(report), baseline);
+
+			assertEquals(plain, outcome, report);
+			assertEquals(plainOut, out, report);
+			assertEquals(plainErr.size() + 1, err.size(), err.toString());
+			assertEquals(plainErr, err.subList(0, plainErr.size()), report);
+			assertTrue(err.get(plainErr.size())
+				.startsWith("cannot write the job summary " + NO_PATH + ": "), err.toString());
+		}
+	}
+
+	@Test
+	void aJobSummaryNamedByNoPathIsSaidByUpdateAndNotByACallThatCannotWork()
+	{
+		List<String> out = new ArrayList<>();
+		List<String> err = new ArrayList<>();
+		MutationRatchet ratchet = new MutationRatchet(path -> path, out::add, err::add)
+			.withJobSummaryFrom(Map.of("GITHUB_STEP_SUMMARY", NO_PATH));
+
+		assertEquals(Outcome.CANNOT_WORK,
+			ratchet.check(fixture("all-detected.xml"), directory.resolve("missing.txt")));
+		assertEquals(0, count(String.join("\n", err), "cannot write the job summary"),
+			err.toString());
+		err.clear();
+
+		assertEquals(Outcome.OK, ratchet.update(fixture("new-tested-code.xml"), baseline));
+		assertEquals(1, err.size(), err.toString());
+		assertTrue(err.get(0).startsWith("cannot write the job summary " + NO_PATH + ": "),
+			err.toString());
+		assertEquals(18, mutantLines(baseline).size());
+	}
+
 	// what a caller has to give
 
 	@Test
@@ -691,6 +1002,17 @@ class MutationRatchetTest
 			}));
 		assertThrows(NullPointerException.class, () -> new MutationRatchet(path -> path, line -> {
 		}, null));
+	}
+
+	@Test
+	void theJobSummaryNeedsAPath()
+	{
+		MutationRatchet ratchet = new MutationRatchet(path -> path, line -> {
+		}, line -> {
+		});
+
+		assertThrows(NullPointerException.class, () -> ratchet.withJobSummary(null));
+		assertThrows(NullPointerException.class, () -> ratchet.withJobSummaryFrom(null));
 	}
 
 	@Test

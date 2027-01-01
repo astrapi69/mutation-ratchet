@@ -1,0 +1,124 @@
+name: mutmut fixtures
+
+# Runs a version of mutmut on the sample project of the tests and holds what it leaves against the
+# folders of mutmut the repository keeps (tests/fixtures/mutmut): the reader of the ratchet is
+# tested on those folders, and this run says whether mutmut still writes them.
+#
+# It starts by hand only, never on a push or a pull request: mutmut and what it depends on are
+# installed from PyPI as they are on the day of the run, so its result can change without a change
+# in this repository, and no merge is held by that. Start it before a release, and when a new
+# version of mutmut is out:
+#
+#   gh workflow run mutmut-fixtures.yml --ref develop
+#   gh workflow run mutmut-fixtures.yml --ref develop -f mutmut-version=<version>
+#
+#   states    tests/fixtures/mutmut/scenarios.sh makes the states of the sample project, each a
+#             folder mutants as mutmut left it
+#   compare   tests/fixtures/mutmut/compare.py holds each of them against its folder in the
+#             repository: the copy of every source file byte for byte, and the exit code of every
+#             mutant. On Windows mutmut writes its copies with the line ends of the platform: there
+#             the state as it is is held against the one folder the repository keeps from Windows,
+#             and every state against its folder from Linux with the line ends left aside.
+#
+# A green run: mutmut wrote what the repository keeps, on both platforms. A red run names the
+# states that differ and what differs in them, in the log and in the summary of the job. The
+# folders of the run are its artifact, so that a wanted difference, that of a new version of
+# mutmut the reader was adapted to, can be taken over into the repository.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mutmut-version:
+        description: 'The version of mutmut, as PyPI names it; the folders in the repository are from 3.10.0'
+        required: true
+        default: '3.10.0'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    env:
+      # the input reaches a command only as the value of a variable, never as text of the command
+      MUTMUT_VERSION: ${{ inputs.mutmut-version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - name: mutmut in an environment of its own
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! [[ "${MUTMUT_VERSION}" =~ ^[0-9]+(\.[0-9A-Za-z]+)*$ ]]; then
+            echo "::error::${MUTMUT_VERSION} is no version of mutmut: digits and letters, with dots between them"
+            exit 1
+          fi
+          temp="$(cd "${RUNNER_TEMP}" && pwd)"
+          python -m venv "${temp}/venv"
+          if [ -d "${temp}/venv/Scripts" ]; then bin="${temp}/venv/Scripts"; else bin="${temp}/venv/bin"; fi
+          "${bin}/python" -m pip install --quiet "mutmut==${MUTMUT_VERSION}"
+          "${bin}/python" --version
+          # what the run was made with: mutmut does not pin what it depends on
+          "${bin}/python" -m pip list
+          echo "BIN=${bin}" >> "${GITHUB_ENV}"
+          echo "OUT=${temp}/mutmut-out" >> "${GITHUB_ENV}"
+
+      # The last states are ones in which mutmut may hang: the step ends after 25 minutes at the
+      # latest, and the steps below take what the states before them left
+      - name: The states of the sample project
+        id: states
+        shell: bash
+        timeout-minutes: 25
+        env:
+          PYTHONIOENCODING: utf-8
+        run: bash tests/fixtures/mutmut/scenarios.sh "${BIN}" "${OUT}"
+
+      # Also after a failure of the step above, which leaves the states it finished: the comparison
+      # then names the states that were not made, and the job stays red by the step that failed.
+      # -X utf8: the name of a mutant can hold a letter outside the code page of Windows, and -I
+      # lets Python read no variable that would name the encoding.
+      - name: Compare with the folders of the repository
+        if: ${{ !cancelled() && steps.states.outcome != 'skipped' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          code=0
+          if [ "${RUNNER_OS}" = "Windows" ]; then
+            python -I -X utf8 tests/fixtures/mutmut/compare.py --windows "${OUT}/fixtures" tests/fixtures/mutmut \
+              > "${OUT}/compare.txt" || code=$?
+          else
+            python -I -X utf8 tests/fixtures/mutmut/compare.py "${OUT}/fixtures" tests/fixtures/mutmut \
+              > "${OUT}/compare.txt" || code=$?
+          fi
+          cat "${OUT}/compare.txt"
+          {
+            echo "### mutmut ${MUTMUT_VERSION} on ${RUNNER_OS}"
+            echo
+            echo '```text'
+            cat "${OUT}/compare.txt"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+          exit "${code}"
+
+      - name: Upload the folders and the logs of the run
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutmut-fixtures-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/mutmut-out/fixtures
+            ${{ runner.temp }}/mutmut-out/logs
+            ${{ runner.temp }}/mutmut-out/compare.txt
+            ${{ runner.temp }}/mutmut-out/work.tar.gz
+          if-no-files-found: warn

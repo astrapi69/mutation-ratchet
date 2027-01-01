@@ -1,0 +1,12 @@
+[project]
+name = "mutmut-sample"
+version = "0"
+description = "The project the mutmut fixtures of mutation-ratchet are made from"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.mutmut]
+source_paths = ["shop/"]
+pytest_add_cli_args_test_selection = ["tests/"]

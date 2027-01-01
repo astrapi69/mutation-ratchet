@@ -1,0 +1,33 @@
+{
+    "exit_code_by_key": {
+        "shop.age_check.x_is_adult__mutmut_1": 1,
+        "shop.age_check.x_is_adult__mutmut_2": 1
+    },
+    "hash_by_function_name": {
+        "x_is_adult": "dd6ff989fd38"
+    },
+    "type_check_error_by_key": {},
+    "durations_by_key": {
+        "shop.age_check.x_is_adult__mutmut_1": 0.037413,
+        "shop.age_check.x_is_adult__mutmut_2": 0.036636
+    },
+    "estimated_durations_by_key": {
+        "shop.age_check.x_is_adult__mutmut_1": 0.00018035200000099394,
+        "shop.age_check.x_is_adult__mutmut_2": 0.00018035200000099394
+    },
+    "source_span_by_key": {
+        "shop.age_check.x_is_adult__mutmut_1": [
+            5,
+            14,
+            5,
+            20
+        ],
+        "shop.age_check.x_is_adult__mutmut_2": [
+            5,
+            18,
+            5,
+            20
+        ]
+    },
+    "removed_span_by_key": {}
+}

@@ -1,0 +1,22 @@
+{
+ "any_other_code": "suspicious",
+ "by_exit_code": {
+  "-11": "segfault",
+  "-24": "timeout",
+  "-9": "segfault",
+  "0": "survived",
+  "1": "killed",
+  "152": "timeout",
+  "2": "check was interrupted by user",
+  "24": "timeout",
+  "255": "timeout",
+  "3": "killed",
+  "33": "no tests",
+  "34": "skipped",
+  "35": "suspicious",
+  "36": "timeout",
+  "37": "caught by type check",
+  "5": "no tests",
+  "none": "not checked"
+ }
+}

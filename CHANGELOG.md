@@ -1,6 +1,108 @@
 ## Change log
 ----------------------
 
+Version 1.4.0
+-------------
+
+The changes since 1.3.0: `check` and `update` write what they found to the job summary of GitHub Actions; the script
+and the action read the folder mutmut works in beside the report of PIT, so the ratchet holds the mutants of a Python
+project too; and the script writes an HTML page of what changed in the baseline file, at a check, for two baseline
+files, and for one file against its state in git. What the exit codes mean, the defaults of the inputs and
+parameters and the format of the baseline file for PIT do not change. Three changes can break what worked with
+1.3.0, all under CHANGED: a file whose name starts with `--` is read as an option, which ends the call; the artifact
+of a failed check of the action holds a second file, which a workflow that takes every file of the artifact gets as
+well; and the script needs a newer Python than the script of 1.3.0. `develop` carried 1.3.1-SNAPSHOT and no snapshot
+of this cycle was published; the release is 1.4.0, since the reader for mutmut, the page, the mode `compare`, the
+input `html-report` of the action and the methods `withJobSummary(Path)` and `withJobSummaryFrom(Map)` of
+`MutationRatchet` are new.
+
+ADDED:
+
+- when the variable `GITHUB_STEP_SUMMARY` names a file, as GitHub Actions does for every step, `check` and `update`
+  append a short Markdown section to that job summary: `check` its counts, the lambda line where it applies, a table of
+  the changed mutants (the change and the fields of the mutant, for PIT class, method, mutator and description; the
+  rows of the log in the same order, at most 200, then "and N more, see the step log"; with lenient the rows that do
+  not fail the check marked "(information)") and the call that rewrites the file, one line when there is no
+  difference; `update` one line with the number of lines it wrote. Every field of a mutant is a code span, so GitHub
+  shows a class or a description as it is. A summary that cannot be written is said on standard error and changes
+  neither the exit code nor the log; without the variable nothing changes. The action names the uploaded artifact
+  below the section. The Java library writes the same section through the new
+  `MutationRatchet.withJobSummary(Path)`, or `withJobSummaryFrom(Map)` for the file the variable names in an
+  environment; a value that is no path of the platform, as a name with a question mark is none on Windows, is said
+  like any summary that cannot be written. The Maven and the Gradle plugin write the section to the file of the same
+  variable, which they read when their goal or task runs (so a stored Gradle configuration does not keep an earlier
+  step's file), and log a summary they cannot write as a warning. The section comes unasked with this release: no
+  input of the action and no parameter of the plugins turns it off (#75, #85, #86, #91)
+- the README says how to get the job summary as a Markdown file outside GitHub Actions: the section is written
+  wherever `GITHUB_STEP_SUMMARY` names a file, so setting the variable on a developer's machine or in another CI is
+  all it takes; the file is created when it is missing (its folder is not), every check or update that does its work
+  appends to it, and a run that could not work writes none (#88, #89)
+- the script and the GitHub Action read the folder mutmut works in (`mutants`), for a Python project: a folder given
+  as the report is read as that folder, a file as PIT's report as before. The baseline file holds one line per
+  detected mutant, `module | function | the lines the mutant changes => what it makes of them`, without the number
+  mutmut gives a mutant, without a line number and without comments. Detected is what mutmut 3.10.0 calls killed,
+  timeout, caught by type check and segfault; a folder whose run did not check every mutant ends `check` and
+  `update` with 2. Both say how many of the mutants that are not detected have no test for mutmut and how many were
+  interrupted, in the log and in the job summary. The README says what a folder mutmut went on in does not show (a
+  deleted test file, whose copy mutmut keeps; a renamed function, whose mutants get "no tests"; a deleted source
+  file, whose result file stays) and advises a run from an empty folder. Of the releases of mutmut, 3.10.0 alone was
+  measured; what the reader meets on mutmut's branch `main`, which is no release yet, is in #94. The Maven plugin,
+  the Gradle plugin and the Java library read PIT's report only (#87)
+- the script writes an HTML page of what changed in the baseline file. `check` writes it when it is called with
+  `--html`: the sentences of the log and every changed mutant with its kind of change, under the class or the
+  module its line begins with; `--html=<file>` names the file, `--html` alone writes `mutation-ratchet.html` beside
+  the report. The page is one file that stands alone, without a script and without anything it would load. With the
+  option, `check` prints and returns what it does without it, with two exceptions: a page that cannot be written is
+  said on standard error, and a page that would be written over the baseline file or the report, or into the folder
+  of mutmut, ends the call with 2. The Java library, the Maven plugin and the Gradle plugin write no page (#90, #98)
+- the new mode `compare <older baseline file> <newer baseline file> --html=<file>` of the script writes such a page
+  for two baseline files, with two kinds of change, no longer in the file and new in the file: a baseline file does
+  not say whether a mutant is no longer detected or gone from the report. `compare` judges nothing: it ends with 0
+  when it wrote the page, with or without a difference, and with 2 when it cannot read a file or write the page, and
+  it writes no job summary. The action has no mode `compare` (#90, #98)
+- `compare` takes one baseline file too and reads its older state from git:
+  `compare <baseline file> --html=<file> [--revision=<revision>]` writes the page of what changed in the file since
+  the last commit, or since the commit the revision names, such as the merge base of a pull request. For this call
+  the script calls git, without a shell and from the folder of the file; it needs git 2.30.0 or later (#90, #99)
+- the action has a new input `html-report`: with a path, every check that does its work writes its page there; the
+  folder of the path has to be there (#90, #98)
+
+CHANGED:
+
+- the artifact of a check of the action that fails on a difference holds two files: the baseline file as the run
+  would write it, as before, and `mutation-ratchet.html`, the page of what changed. A workflow that takes every file
+  of the artifact gets the page as well; a path in `html-report` keeps the artifact as it was. The artifact holds
+  the file alone where the action has no page to put beside it, among others where the page could not be written,
+  where the baseline file is itself called `mutation-ratchet.html`, and where the report is a folder of mutmut that
+  is the temporary directory of the runner or holds it (#90, #98)
+- a word that starts with `--` is an option of the script, at any place behind the mode. A file whose name starts
+  with `--` is given with a path in front, such as `./--name`; given by its name alone, as the script of 1.3.0 took
+  it, the call ends with the usage and 2 (#90, #98)
+- the script needs a newer Python than the script of 1.3.0, which called none of these: it calls
+  `sys.stdout.reconfigure` (Python 3.7 or later), `compare` with one file calls `subprocess.run` with
+  `capture_output` (3.7 or later), and the reader for mutmut reads `end_lineno` of the syntax tree (3.8 or later).
+  The tests of the script run in CI on Python 3.12 and 3.14; no run on an older Python is known. Read in the code
+  and not run: on a Python older than 3.7 a call ends with a traceback and exit code 1, the code of a difference,
+  since `sys.stdout.reconfigure` is called outside the place that turns an unexpected error into 2 (#87, #99)
+- RELEASING.md names one more step before the version is set: the workflow **mutmut fixtures**, started by hand,
+  runs a given version of mutmut on the sample project of the tests and holds what mutmut leaves against the folders
+  the reader for mutmut is tested on. It is no check of a pull request, since mutmut and what it depends on come
+  from PyPI as they are on that day; the same run with `-f mutmut-version=<version>` measures a new version of
+  mutmut (#93)
+
+FIXED:
+
+- a letter the console cannot show, on Windows a letter outside its code page, no longer ends `check` or `update`
+  of the script with a traceback and exit code 1, the code of a difference; the letter is printed as its number.
+  Another way to deal with such a letter that the caller of the script named in `PYTHONIOENCODING` stays, such as
+  `ascii:replace`; `strict` and `surrogateescape` do not stay, and the action starts Python with `-I`, which does
+  not read the variable (#87)
+- an error the script does not expect no longer ends with exit code 1, the code of a difference: the script shows
+  the error and ends with 2 (#87)
+- the artifact of the action holds the baseline file also when the name of the file starts with a dot or holds
+  brackets. The action gave upload-artifact the path of the file, and upload-artifact does not find a file by its
+  path when its name starts with a dot or holds brackets; the action now uploads a folder of its own (#90, #98)
+
 Version 1.3.0
 -------------
 

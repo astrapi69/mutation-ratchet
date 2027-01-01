@@ -1,0 +1,42 @@
+{
+    "exit_code_by_key": {
+        "shop.console.x_answer__mutmut_1": 2,
+        "shop.console.x_answer__mutmut_2": 0,
+        "shop.console.x_answer__mutmut_3": 0
+    },
+    "hash_by_function_name": {
+        "x_answer": "f3685f801e71"
+    },
+    "type_check_error_by_key": {},
+    "durations_by_key": {
+        "shop.console.x_answer__mutmut_2": 0.032092,
+        "shop.console.x_answer__mutmut_3": 0.031431,
+        "shop.console.x_answer__mutmut_1": 0.207118
+    },
+    "estimated_durations_by_key": {
+        "shop.console.x_answer__mutmut_1": 6.647700000428358e-05,
+        "shop.console.x_answer__mutmut_2": 6.647700000428358e-05,
+        "shop.console.x_answer__mutmut_3": 6.647700000428358e-05
+    },
+    "source_span_by_key": {
+        "shop.console.x_answer__mutmut_1": [
+            5,
+            11,
+            5,
+            21
+        ],
+        "shop.console.x_answer__mutmut_2": [
+            5,
+            15,
+            5,
+            21
+        ],
+        "shop.console.x_answer__mutmut_3": [
+            5,
+            15,
+            5,
+            21
+        ]
+    },
+    "removed_span_by_key": {}
+}

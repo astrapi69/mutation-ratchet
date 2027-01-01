@@ -20,6 +20,17 @@ Afterwards `develop` moves to the next snapshot version.
 
 ## Step 2 in detail: version, merge, tag
 
+Before the version is set, start the workflow **mutmut fixtures** on `develop` and wait until it is green:
+
+```sh
+gh workflow run mutmut-fixtures.yml --ref develop
+```
+
+It runs mutmut on the sample project of the tests and holds what mutmut leaves against the folders in
+`tests/fixtures/mutmut`, on which the reader for mutmut is tested. It is no part of the gate and of no pull request,
+since mutmut and what it depends on come from PyPI as they are on that day: a red run names what differs, and that is
+settled before the release goes on. The same run with `-f mutmut-version=<version>` measures a new version of mutmut.
+
 1. A pull request into `develop` sets `projectVersion=X.Y.Z` in `gradle.properties` (not `-SNAPSHOT`) and writes the
    entry `Version X.Y.Z` in `CHANGELOG.md`. The Maven and Gradle versions the functional tests download
    (`functionalTestGradleVersions`, `functionalTestMavenVersions`) are release versions (no milestone, RC, alpha, beta,
