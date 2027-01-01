@@ -1,5 +1,7 @@
 # mutation-ratchet
 
+![A toothed wheel on a dark grid, and a green line that climbs toward it in steps](docs/images/banner.jpg)
+
 [![Maven Central core](https://img.shields.io/maven-central/v/io.github.astrapi69/mutation-ratchet-core?label=Maven%20Central%20core)](https://central.sonatype.com/artifact/io.github.astrapi69/mutation-ratchet-core)
 [![Maven Central Maven plugin](https://img.shields.io/maven-central/v/io.github.astrapi69/mutation-ratchet-maven-plugin?label=Maven%20Central%20Maven%20plugin)](https://central.sonatype.com/artifact/io.github.astrapi69/mutation-ratchet-maven-plugin)
 [![Gradle Plugin Portal](https://img.shields.io/gradle-plugin-portal/v/io.github.astrapi69.mutation-ratchet?label=Gradle%20Plugin%20Portal)](https://plugins.gradle.org/plugin/io.github.astrapi69.mutation-ratchet)
