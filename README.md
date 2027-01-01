@@ -753,8 +753,11 @@ ends with 2. A check whose page cannot be written says so on standard error and 
 that ends with 2 writes no page.
 
 The action puts the page of a failed check into its artifact, see the input `html-report` under
-[Usage as a GitHub Action](#usage-as-a-github-action). The Java library, the Maven plugin and the Gradle plugin do not
-write the page; a build that runs the check through one of them can run the script on the same report.
+[Usage as a GitHub Action](#usage-as-a-github-action). With `mode: compare` it writes the page of one file against
+its older state in git, see the same section and the steps for a pull request
+[below](#the-older-state-from-git); that mode is on `develop` and in no release yet (#106), and the action has no
+call for two files. The Java library, the Maven plugin and the Gradle plugin do not write the page; a build that runs
+the check through one of them can run the script on the same report.
 
 #### The older state from git
 
