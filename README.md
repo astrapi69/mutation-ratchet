@@ -140,12 +140,22 @@ written and where the baseline file is itself called `mutation-ratchet.html`.
 
 The output `exit-code` is 0 (no difference, or the file written), 1 (`check` found a difference) or 2 (the ratchet
 could not do its work: the report is missing, cannot be parsed or holds no mutants, the baseline file cannot be read or
-written, the mode is wrong, or the script met an error it does not expect, which it shows). 1 is the code of a
-difference alone. The action fails on 1 and 2. With `strictness: lenient`, exit code 1 means only that a
-previously detected mutant survives as a regression; code that was deleted or newly covered does not fail the check.
+written, the mode is wrong, Python is older than 3.8, or the script met an error it does not expect, which it shows).
+1 is the code of a difference alone. The action fails on 1 and 2. With `strictness: lenient`, exit code 1 means only
+that a previously detected mutant survives as a regression; code that was deleted or newly covered does not fail the
+check.
 
 The action runs `python3` with the standard library only. Its tests run on `ubuntu-latest` (an Ubuntu 26.04 image with
 Python 3.14 in December 2026); other runners are not tested yet.
+
+The script needs Python 3.8 or newer. On an older Python every call ends with exit code 2 and one line that names the
+Python it needs, before it reads or writes anything. Both were measured once and by hand, in the images `python:3.6` to
+`python:3.9` of Docker Hub (2027-01-01). Run 53145146508 ran the script of v1.4.0, which did not ask for the version
+yet: on Python 3.8.20 and 3.9.25 all of its tests passed (274, 2 of them skipped), on 3.7.17 it read PIT's report and
+no folder of mutmut, and on 3.6.15 every call ended with a traceback and exit code 1. Run 53146180635 ran the script
+that asks: on 3.6.15 and 3.7.17 each of its eight calls ended with 2 and that line, and on 3.8.20 and 3.9.25 all tests
+passed (277, 2 of them skipped). No workflow repeats these runs, so a later change is tested on the Python of the
+runners only.
 
 Pin the action to a full-length commit SHA, or lock it in a workflow dependency lockfile: GitHub's
 [secure use reference](https://docs.github.com/en/actions/reference/security/secure-use) names the lockfile as the
