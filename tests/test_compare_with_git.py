@@ -1,0 +1,459 @@
+"""Black-box tests of compare with one file (#90, Part 2): the older state of a baseline file comes
+from the repository of git the file lies in, at a revision, and the newer state is the file on the
+disk.
+
+Every test makes a repository of its own in a temporary folder. git gets nothing of the machine:
+no configuration of the user or of the system, a name and a date of its own for a commit, and no
+repository above the temporary folder. The script runs with that environment too, so its calls of
+git are the ones a test makes.
+"""
+import html
+import os
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+from support import SCRIPTS, environment, fixture
+from test_html_page import (ALPHA, BETA, ELEMENTS, GAMMA, LIMIT, USAGE, USAGE_OF_THE_PAGE, InADirectory, line,
+                            pages_below, read)
+
+SCRIPT = "mutation-ratchet.py"
+NAME = "mutation-baseline.txt"
+# What the usage says of the call with one file
+USAGE_OF_GIT = "       mutation-ratchet.py compare <baseline file> --html=<file> [--revision=<revision>]\n"
+
+
+class InARepository(InADirectory):
+    """A repository of git in the directory of the test, with the baseline file as its file
+    mutation-baseline.txt, and the page outside the repository."""
+
+    def setUp(self):
+        super().setUp()
+        home = self.path("home")
+        os.mkdir(home)
+        for name in ("gitconfig", "gitconfig-of-the-system"):
+            Path(home, name).write_bytes(b"")
+        self.environment = {key: value for key, value in environment().items() if not key.startswith("GIT_")}
+        self.environment.update({
+            "HOME": home, "USERPROFILE": home, "XDG_CONFIG_HOME": os.path.join(home, "xdg"),
+            "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.path.join(home, "gitconfig"),
+            "GIT_CONFIG_SYSTEM": os.path.join(home, "gitconfig-of-the-system"),
+            "GIT_CEILING_DIRECTORIES": os.path.dirname(os.path.realpath(self.directory.name)),
+            "GIT_AUTHOR_NAME": "A Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
+            "GIT_COMMITTER_NAME": "A Test", "GIT_COMMITTER_EMAIL": "test@example.invalid",
+            "GIT_AUTHOR_DATE": "2026-12-31T12:00:00+00:00", "GIT_COMMITTER_DATE": "2026-12-31T12:00:00+00:00"})
+        self.repository = self.path("repository")
+        os.mkdir(self.repository)
+        self.git("init", "--quiet")
+        self.file = os.path.join(self.repository, NAME)
+
+    def git(self, *args, cwd=None):
+        """What git prints for a call in the repository; a call that fails fails the test."""
+        return self.git_bytes(*args, cwd=cwd).decode("utf-8").strip()
+
+    def git_bytes(self, *args, cwd=None):
+        done = subprocess.run(["git", *args], cwd=cwd or self.repository, env=self.environment, capture_output=True)
+        self.assertEqual(0, done.returncode, "git %s: %r%r" % (" ".join(args), done.stdout, done.stderr))
+        return done.stdout
+
+    def put(self, *lines, name=NAME, newline="\n"):
+        """The file of the repository with these lines, as it stands on the disk."""
+        path = os.path.join(self.repository, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline=newline) as handle:
+            handle.write("".join(each + "\n" for each in lines))
+        return path
+
+    def commit(self, *lines, name=NAME, message="a state of the file"):
+        """Writes the file with these lines and commits it; returns the id of the commit."""
+        self.put(*lines, name=name)
+        self.git("add", "--", name)
+        self.git("commit", "--quiet", "-m", message)
+        return self.git("rev-parse", "HEAD")
+
+    def compare(self, *args, cwd=None, env=None):
+        return subprocess.run([sys.executable, "-I", os.path.join(SCRIPTS, SCRIPT), "compare", *args],
+                              capture_output=True, text=True, cwd=cwd, env=env or self.environment)
+
+    def assert_cannot_read(self, done, path, revision, reason):
+        """That a call ended with 2 and one line that says what is missing, and wrote no page."""
+        self.assertEqual((2, ""), (done.returncode, done.stdout), done.stderr)
+        said = "cannot read the baseline file %s at the revision %s: %s" % (path, revision, reason)
+        self.assertTrue(done.stderr.startswith(said), done.stderr)
+        self.assertEqual(1, done.stderr.count("\n"), done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+        self.assertNotIn("usage:", done.stderr)
+        self.assertEqual([], pages_below(self.directory.name))
+
+
+class OlderStateFromGitTest(InARepository):
+    """What the page of one file shows, and which state is the older one."""
+
+    def test_a_rewrite_that_is_not_committed_is_shown_against_the_last_commit(self):
+        self.commit(line(ALPHA, "kept"), line(ALPHA, "taken out"), line(BETA, "taken out"))
+        self.put(line(ALPHA, "kept"), line(ALPHA, "put in"))
+
+        done = self.compare(self.file, "--html=" + self.page)
+
+        self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+        self.assertEqual("older: mutation-baseline.txt at HEAD: 3 detected mutants\n"
+                         "newer: mutation-baseline.txt: 2 detected mutants\n"
+                         "compare: 2 no longer in the file, 1 new in the file\n"
+                         "compare: wrote the page %s\n" % self.page, done.stdout)
+        page = self.read_page()
+        self.assertEqual(["Mutation ratchet: compare"], page.texts("h1"))
+        self.assertEqual(["The baseline file mutation-baseline.txt at the revision HEAD (3 detected mutants) against "
+                          "the file as it is now (2 detected mutants).",
+                          "2 no longer in the file, 1 new in the file.",
+                          LIMIT], page.texts("p"))
+        self.assertEqual([(ALPHA, [("new in the file", line(ALPHA, "put in")),
+                                   ("no longer in the file", line(ALPHA, "taken out"))]),
+                          (BETA, [("no longer in the file", line(BETA, "taken out"))])], page.groups)
+
+    def test_a_committed_file_without_a_change_is_no_difference(self):
+        self.commit(line(ALPHA, "kept"), line(BETA, "kept"))
+
+        done = self.compare(self.file, "--html=" + self.page)
+
+        self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+        self.assertIn("compare: 0 no longer in the file, 0 new in the file\n", done.stdout)
+        page = self.read_page()
+        self.assertEqual(["The baseline file mutation-baseline.txt at the revision HEAD (2 detected mutants) against "
+                          "the file as it is now (2 detected mutants).",
+                          "No difference: the file holds the lines it held at the revision HEAD.",
+                          LIMIT], page.texts("p"))
+        self.assertEqual([], page.groups)
+
+    def test_the_revision_is_a_commit_before_the_last_one_a_branch_or_a_tag(self):
+        first = self.commit(line(ALPHA, "of the first"))
+        self.git("tag", "-a", "-m", "the accepted state", "accepted")
+        self.git("tag", "light")
+        second = self.commit(line(ALPHA, "of the first"), line(ALPHA, "of the second"))
+        self.git("branch", "before-the-last")
+        self.commit(line(ALPHA, "of the first"), line(ALPHA, "of the second"), line(ALPHA, "of the third"))
+        new_since = {first: ["of the second", "of the third"], second: ["of the third"]}
+        for revision, commit in ((first, first), (first[:10], first), ("HEAD~2", first), ("accepted", first),
+                                 ("light", first), ("refs/tags/accepted", first), (second, second),
+                                 ("HEAD~1", second), ("HEAD^", second), ("before-the-last", second),
+                                 ("refs/heads/before-the-last", second)):
+            with self.subTest(revision=revision):
+                done = self.compare(self.file, "--html=" + self.page, "--revision=" + revision)
+
+                self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+                self.assertIn("older: mutation-baseline.txt at %s: %d detected mutants\n"
+                              % (revision, 3 - len(new_since[commit])), done.stdout)
+                page = self.read_page()
+                self.assertEqual("The baseline file mutation-baseline.txt at the revision %s (%d detected mutants) "
+                                 "against the file as it is now (3 detected mutants)."
+                                 % (revision, 3 - len(new_since[commit])), page.texts("p")[0])
+                self.assertEqual([(ALPHA, [("new in the file", line(ALPHA, each)) for each in new_since[commit]])],
+                                 page.groups)
+                os.remove(self.page)
+
+    def test_the_revision_stands_at_any_place_behind_the_mode(self):
+        self.commit(line(ALPHA, "of the first"))
+        self.commit(line(ALPHA, "of the second"))
+        page, revision = "--html=" + self.page, "--revision=HEAD~1"
+        for args in ((self.file, page, revision), (self.file, revision, page), (revision, page, self.file),
+                     (page, self.file, revision)):
+            with self.subTest(args=args):
+                done = self.compare(*args)
+
+                self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+                self.assertIn("compare: 1 no longer in the file, 1 new in the file\n", done.stdout)
+                os.remove(self.page)
+
+    def test_the_call_gives_the_same_page_from_every_directory(self):
+        """The file is looked up in the repository it lies in, not in the one the caller stands in."""
+        self.commit(line(ALPHA, "kept"), line(ALPHA, "taken out"), name="config/" + NAME)
+        file = self.put(line(ALPHA, "kept"), line(ALPHA, "put in"), name="config/" + NAME)
+        os.mkdir(os.path.join(self.repository, "src"))
+        pages = []
+        for given, cwd in ((file, None),
+                           (os.path.join("config", NAME), self.repository),
+                           (NAME, os.path.join(self.repository, "config")),
+                           (os.path.join(".", NAME), os.path.join(self.repository, "config")),
+                           (os.path.join("..", "config", NAME), os.path.join(self.repository, "src")),
+                           (os.path.join("repository", "config", NAME), self.directory.name),
+                           (file, self.directory.name),
+                           (file, self.path("home"))):
+            with self.subTest(given=given, cwd=cwd):
+                done = self.compare(given, "--html=" + self.page, cwd=cwd)
+
+                self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+                self.assertEqual("older: mutation-baseline.txt at HEAD: 2 detected mutants\n"
+                                 "newer: mutation-baseline.txt: 2 detected mutants\n"
+                                 "compare: 1 no longer in the file, 1 new in the file\n"
+                                 "compare: wrote the page %s\n" % self.page, done.stdout)
+                pages.append(read(self.page))
+                os.remove(self.page)
+        self.assertEqual(8, len(pages))
+        self.assertEqual(1, len(set(pages)))
+
+    def test_the_file_is_read_at_the_revision_as_the_file_on_the_disk_is_read(self):
+        """Without the empty lines and the comments, counted, in any order; a letter outside ASCII is
+        read as UTF-8."""
+        twice, letter = line(ALPHA, "twice"), line(BETA, "größer als \u2265")
+        self.commit("# the accepted state", "", twice, letter, twice, "  ", "# " + line(GAMMA, "a comment"))
+        self.put(letter, "# written anew", twice, twice)
+
+        same = self.compare(self.file, "--html=" + self.page)
+        self.put(letter, twice)
+        once = self.compare(self.file, "--html=" + self.page)
+
+        self.assertEqual((0, ""), (same.returncode, same.stderr), same.stdout)
+        self.assertIn("older: mutation-baseline.txt at HEAD: 3 detected mutants\n"
+                      "newer: mutation-baseline.txt: 3 detected mutants\n"
+                      "compare: 0 no longer in the file, 0 new in the file\n", same.stdout)
+        self.assertEqual((0, ""), (once.returncode, once.stderr), once.stdout)
+        self.assertIn("compare: 1 no longer in the file, 0 new in the file\n", once.stdout)
+        self.assertEqual([(ALPHA, [("no longer in the file", twice)])], self.read_page().groups)
+
+    def test_a_file_committed_with_line_feeds_and_on_the_disk_with_carriage_returns_is_no_difference(self):
+        lines = (line(ALPHA, "kept"), line(BETA, "kept"))
+        self.commit(*lines)
+        self.put(*lines, newline="\r\n")
+        with open(self.file, "rb") as handle:
+            self.assertEqual(2, handle.read().count(b"\r\n"))
+        committed = self.git_bytes("cat-file", "blob", "HEAD:" + NAME)
+        self.assertEqual((2, 0), (committed.count(b"\n"), committed.count(b"\r")))
+
+        done = self.compare(self.file, "--html=" + self.page)
+
+        self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+        self.assertIn("compare: 0 no longer in the file, 0 new in the file\n", done.stdout)
+        self.assertEqual([], self.read_page().groups)
+
+    def test_the_revision_is_on_the_page_as_the_caller_gave_it_and_encoded(self):
+        """A revision can hold the signs of markup: the commit whose message holds a text."""
+        self.commit(line(ALPHA, "of the first"), message="the <b>first</b> & only state")
+        self.commit(line(ALPHA, "of the second"), message="the second state")
+        revision = "HEAD^{/<b>first</b> &}"
+
+        done = self.compare(self.file, "--html=" + self.page, "--revision=" + revision)
+
+        self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+        text = read(self.page)
+        page = self.read_page()
+        self.assertEqual(set(), set(page.tags) - ELEMENTS)
+        self.assertEqual("The baseline file mutation-baseline.txt at the revision %s (1 detected mutants) against "
+                         "the file as it is now (1 detected mutants)." % revision, page.texts("p")[0])
+        self.assertIn(html.escape(revision), text)
+        self.assertNotIn(revision, text)
+
+    def test_the_merge_base_shows_what_the_topic_branch_changed_and_nothing_of_the_target_branch(self):
+        """What a workflow for pull requests asks for: the target branch and the topic branch both
+        changed the file since they parted."""
+        self.commit(line(ALPHA, "kept"), line(ALPHA, "taken out by the topic"), message="where they part")
+        self.git("branch", "target")
+        self.git("checkout", "--quiet", "-b", "topic")
+        self.commit(line(ALPHA, "kept"), line(BETA, "put in by the topic"), message="the topic")
+        self.git("checkout", "--quiet", "target")
+        self.commit(line(ALPHA, "kept"), line(ALPHA, "taken out by the topic"), line(GAMMA, "put in by the target"),
+                    message="the target went on")
+        self.git("checkout", "--quiet", "topic")
+        merge_base = self.git("merge-base", "target", "HEAD")
+
+        done = self.compare(self.file, "--html=" + self.page, "--revision=" + merge_base)
+        against_the_target = self.compare(self.file, "--html=" + self.path("target.html"), "--revision=target")
+
+        self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+        self.assertIn("compare: 1 no longer in the file, 1 new in the file\n", done.stdout)
+        self.assertEqual([(ALPHA, [("no longer in the file", line(ALPHA, "taken out by the topic"))]),
+                          (BETA, [("new in the file", line(BETA, "put in by the topic"))])],
+                         self.read_page().groups)
+        self.assertNotIn("put in by the target", read(self.page))
+        # against the head of the target branch the page would blame the topic for what the target added
+        self.assertEqual(0, against_the_target.returncode, against_the_target.stderr)
+        self.assertIn("put in by the target", read(self.path("target.html")))
+
+    def test_the_page_is_not_written_over_the_file(self):
+        self.commit(line(ALPHA, "kept"))
+        before = read(self.file)
+
+        done = self.compare(self.file, "--html=" + self.file)
+
+        self.assertEqual((2, ""), (done.returncode, done.stdout), done.stderr)
+        self.assertEqual("will not write the HTML page over the baseline file %s\n" % self.file, done.stderr)
+        self.assertEqual(before, read(self.file))
+
+    def test_the_call_writes_no_job_summary(self):
+        self.commit(line(ALPHA, "kept"))
+        self.put(line(ALPHA, "put in"))
+        env = dict(self.environment, GITHUB_STEP_SUMMARY=self.summary)
+
+        done = self.compare(self.file, "--html=" + self.page, env=env)
+
+        self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+        self.assertFalse(os.path.exists(self.summary))
+
+
+class CannotDoItsWorkTest(InARepository):
+    """Each of these ends the call with 2, writes no page and says what is missing."""
+
+    def test_git_that_is_not_installed(self):
+        self.commit(line(ALPHA, "kept"))
+        empty = self.path("no-programs")
+        os.mkdir(empty)
+
+        done = self.compare(self.file, "--html=" + self.page, env=dict(self.environment, PATH=empty))
+
+        self.assert_cannot_read(done, self.file, "HEAD", "git cannot be run: ")
+
+    def test_a_file_that_lies_in_no_repository(self):
+        done = self.compare(self.baseline, "--html=" + self.page)
+
+        self.assert_cannot_read(done, self.baseline, "HEAD", "git reads no repository around the file (git: ")
+
+    def test_a_revision_git_does_not_know(self):
+        """A name git does not know, a commit before the first, an id of no object, and what names
+        a file or a folder and no commit."""
+        first = self.commit(line(ALPHA, "kept"))
+        unknown = "0" * len(first)
+        for revision in ("no-such-branch", "HEAD~1", unknown, "HEAD:" + NAME, "HEAD^{tree}", "refs/heads/", "a b"):
+            with self.subTest(revision=revision):
+                done = self.compare(self.file, "--html=" + self.page, "--revision=" + revision)
+
+                self.assert_cannot_read(done, self.file, revision, "git knows no commit of that name\n")
+                self.assertNotIn("fetch-depth", done.stderr)
+
+    def test_a_repository_without_a_commit(self):
+        self.put(line(ALPHA, "not committed"))
+
+        done = self.compare(self.file, "--html=" + self.page)
+
+        self.assert_cannot_read(done, self.file, "HEAD", "git knows no commit of that name\n")
+
+    def test_a_revision_a_shallow_repository_does_not_hold_names_fetch_depth(self):
+        """A checkout in GitHub Actions holds one commit unless the workflow says otherwise. git makes
+        no shallow clone from a path, so the clone is made from an address."""
+        self.commit(line(ALPHA, "of the first"))
+        self.commit(line(ALPHA, "of the second"))
+        shallow = self.path("shallow")
+        self.git("clone", "--quiet", "--depth", "1", Path(self.repository).as_uri(), shallow, cwd=self.directory.name)
+        self.assertEqual("true", self.git("rev-parse", "--is-shallow-repository", cwd=shallow))
+        file = os.path.join(shallow, NAME)
+
+        held = self.compare(file, "--html=" + self.page)
+        self.assertEqual((0, ""), (held.returncode, held.stderr), held.stdout)
+        os.remove(self.page)
+        done = self.compare(file, "--html=" + self.page, "--revision=HEAD~1")
+
+        self.assert_cannot_read(done, file, "HEAD~1", "git knows no commit of that name; the repository is shallow")
+        self.assertIn("fetch-depth", done.stderr)
+
+    def test_a_revision_that_does_not_name_one_commit(self):
+        self.commit(line(ALPHA, "of the first"))
+        self.commit(line(ALPHA, "of the second"))
+        for revision in ("HEAD~1..HEAD", "HEAD~1...HEAD", "^HEAD", "^HEAD~1", "..HEAD", "HEAD.."):
+            with self.subTest(revision=revision):
+                done = self.compare(self.file, "--html=" + self.page, "--revision=" + revision)
+
+                self.assert_cannot_read(done, self.file, revision, "the revision does not name one commit\n")
+
+    def test_a_revision_that_does_not_hold_the_file(self):
+        """It is not read as an empty older state: a wrong path would give a page of new lines only."""
+        self.commit("something else", name="another-file.txt")
+        self.commit(line(ALPHA, "kept"))
+        not_committed = self.put(line(ALPHA, "kept"), name="not-committed.txt")
+        for file, revision in ((self.file, "HEAD~1"), (not_committed, "HEAD")):
+            with self.subTest(file=file):
+                done = self.compare(file, "--html=" + self.page, "--revision=" + revision)
+
+                self.assert_cannot_read(done, file, revision, "the revision does not hold the file")
+
+    def test_a_revision_that_holds_a_folder_at_the_place_of_the_file(self):
+        self.commit(line(ALPHA, "in a folder"), name=NAME + "/inside.txt")
+        self.git("rm", "--quiet", "-r", "--", NAME)
+        self.commit(line(ALPHA, "kept"))
+
+        done = self.compare(self.file, "--html=" + self.page, "--revision=HEAD~1")
+
+        self.assert_cannot_read(done, self.file, "HEAD~1", "the revision holds a folder at the place of the file\n")
+
+    def test_a_file_that_is_no_utf_8_at_the_revision(self):
+        with open(self.file, "wb") as handle:
+            handle.write(b"org.example.Alpha | limit | \xff\xfe\n")
+        self.git("add", "--", NAME)
+        self.git("commit", "--quiet", "-m", "no text")
+        self.put(line(ALPHA, "kept"))
+
+        done = self.compare(self.file, "--html=" + self.page)
+
+        self.assert_cannot_read(done, self.file, "HEAD", "")
+        self.assertIn("utf-8", done.stderr)
+
+    def test_a_file_that_is_not_on_the_disk(self):
+        """The newer state is the file on the disk: it is read first, and as compare reads a file."""
+        self.commit(line(ALPHA, "kept"))
+        os.remove(self.file)
+
+        done = self.compare(self.file, "--html=" + self.page)
+
+        self.assertEqual((2, ""), (done.returncode, done.stdout), done.stderr)
+        self.assertTrue(done.stderr.startswith("cannot read the baseline file %s: " % self.file), done.stderr)
+        self.assertEqual([], pages_below(self.directory.name))
+
+    def test_a_revision_that_starts_with_a_hyphen_is_no_option_of_git(self):
+        """git writes what it shows to the file --output names, when it reads the word as an option."""
+        self.commit(line(ALPHA, "kept"))
+        for option in ("--output=%s", "-o%s", "--git-dir=%s", "--exec-path=%s"):
+            target = self.path("written-by-git")
+            revision = option % target
+            with self.subTest(revision=revision):
+                done = self.compare(self.file, "--html=" + self.page, "--revision=" + revision)
+
+                self.assert_cannot_read(done, self.file, revision, "git knows no commit of that name\n")
+                self.assertFalse(os.path.exists(target))
+                self.assertEqual(["mutation-baseline.txt"],
+                                 sorted(name for name in os.listdir(self.repository) if name != ".git"))
+
+
+class WrongCallsTest(InARepository):
+    """The calls with --revision that are wrong: the usage, and 2."""
+
+    def assert_wrong_call(self, done):
+        super().assert_wrong_call(done)
+        self.assertIn(USAGE_OF_GIT, done.stderr)
+
+    def run_script(self, *args):
+        return subprocess.run([sys.executable, "-I", os.path.join(SCRIPTS, SCRIPT), *args], capture_output=True,
+                              text=True, env=self.environment)
+
+    def test_a_wrong_call_with_a_revision_exits_with_2_and_prints_the_usage(self):
+        self.commit(line(ALPHA, "kept"))
+        other = self.put(line(ALPHA, "kept"), name="other.txt")
+        report, target = fixture("all-detected.xml"), self.path("written.txt")
+        page = "--html=" + self.page
+        for args in (("compare", self.file, page, "--revision"),
+                     ("compare", self.file, page, "--revision", "HEAD"),
+                     ("compare", self.file, page, "--revision="),
+                     ("compare", self.file, page, "--revision=HEAD", "--revision=HEAD"),
+                     ("compare", self.file, page, "--revision=HEAD", "--revision=HEAD~1"),
+                     ("compare", self.file, page, "--rev=HEAD"),
+                     ("compare", self.file, other, page, "--revision=HEAD"),
+                     ("compare", self.file, "--revision=HEAD"),
+                     ("compare", self.file, "--html", "--revision=HEAD"),
+                     ("compare", page, "--revision=HEAD"),
+                     ("check", report, self.baseline, "--revision=HEAD"),
+                     ("check", report, self.baseline, page, "--revision=HEAD"),
+                     ("update", report, target, "--revision=HEAD")):
+            with self.subTest(args=args):
+                done = self.run_script(*args)
+
+                self.assert_wrong_call(done)
+                self.assertEqual([], pages_below(self.directory.name))
+                self.assertFalse(os.path.exists(target))
+
+    def test_the_usage_names_the_call_with_one_file_behind_the_call_with_two(self):
+        done = self.run_script()
+
+        self.assertEqual(2, done.returncode)
+        self.assertTrue(done.stderr.startswith(USAGE), done.stderr)
+        lines = done.stderr.split("\n")
+        self.assertLess(lines.index(USAGE_OF_THE_PAGE[1].rstrip("\n")), lines.index(USAGE_OF_GIT.rstrip("\n")))
+
+
+if __name__ == "__main__":
+    unittest.main()
