@@ -628,10 +628,12 @@ class CallsOfTheReadmeTest(InARepository):
         self.assertIn("compare: 0 no longer in the file, 0 new in the file\n", self.call(self.calls[0]))
 
     def test_the_readme_shows_the_lines_of_a_workflow_with_the_merge_base(self):
-        """No test runs these lines: what git does for them is the test of the merge base above."""
+        """No test runs these lines: what git does for them is the test of the merge base above. The
+        merge base is a line of its own, so that a git that cannot give it ends the step there."""
         workflow = self.section.split("```yaml\n", 1)[1].split("```", 1)[0]
         for said in ("    ref: ${{ github.event.pull_request.head.sha }}\n", "    fetch-depth: 0\n",
-                     "--revision=\"$(git merge-base \"origin/${GITHUB_BASE_REF}\" HEAD)\"\n"):
+                     "    base=\"$(git merge-base \"origin/${GITHUB_BASE_REF}\" HEAD)\"\n",
+                     " --revision=\"${base}\"\n"):
             with self.subTest(said=said):
                 self.assertIn(said, workflow)
 
