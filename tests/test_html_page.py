@@ -867,9 +867,10 @@ class CallsTest(InADirectory):
                 self.assertFalse(os.path.exists(target))
 
     def test_compare_with_one_file_is_no_wrong_call(self):
-        """The older state of one file comes from git (test_compare_with_git.py). git has no commit
-        of the file in the directory of the test: the call says what it cannot read, and not the
-        usage."""
+        """The older state of one file comes from git (test_compare_with_git.py, which sets git up
+        for its tests). This test does not: git as the machine has it, or none, cannot give the
+        file of the directory of the test at a commit. Whatever the reason is there, the call says
+        that it cannot read the file at the revision, and not the usage."""
         done = self.compare(self.baseline, "--html=" + self.page)
 
         self.assertEqual((2, ""), (done.returncode, done.stdout), done.stderr)

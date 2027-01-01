@@ -60,11 +60,15 @@ holds it at a revision, against the file as it is now. The revision is HEAD unle
 --revision=<revision> names another; it names one commit, by whatever git reads as one: an id, a
 branch, a tag, a word such as HEAD~1. The page names the revision as the caller gave it. The
 script calls git without a shell, from the folder of the file, and reads what git holds as it
-reads a file. The call ends with 2 and writes no page when git cannot be run, when the file lies
-in no repository, when git knows no commit of that name, when the revision does not name one
-commit, as a range does, and when the commit does not hold the file. Where the repository holds
-only a part of its history, as a checkout of GitHub Actions does unless its fetch-depth says
-otherwise, the message for a commit git does not know says so.
+reads a file. The repository is the one around the file, also where git started the call from a
+hook and named a repository to it (GIT_DIR). git 2.30.0 or later is needed, the version in which
+git rev-parse learned --end-of-options. On Windows the script calls the git.exe of a folder of
+PATH, never one of the current directory. The call ends with 2 and writes no page when git cannot
+be run, when git reads no repository around the file, when git knows no commit of that name,
+when the revision does not name one commit, as a range does, and when the commit holds no file
+at that place: nothing, a folder, a link or a submodule. Where the repository holds only a part
+of its history, as a checkout of GitHub Actions does unless its fetch-depth says otherwise, the
+message for a commit git does not know says so.
 
 An option is a word that starts with --, at any place behind the mode. A file whose name starts
 with -- is given with a path in front, such as ./--name. --revision always has a value.
@@ -191,12 +195,21 @@ KINDS = {"no longer detected": "lost", "gone from the report": "gone", "new and 
 # What two versions of a baseline file cannot say
 COMPARE_LIMIT = ("A baseline file holds detected mutants only: two versions of it show that a mutant is no longer "
                  "in the file, and not whether it is no longer detected or gone from the report")
-# The id of one commit, as git prints it: 40 digits, 64 in a repository of SHA-256
-COMMIT_ID = re.compile("[0-9a-f]{40}(?:[0-9a-f]{24})?")
+# The id of an object, as git prints it: 40 digits, 64 in a repository of SHA-256
+OBJECT_ID = re.compile("[0-9a-f]{40}(?:[0-9a-f]{24})?")
 # What is added to the message for a commit git does not know when the repository holds only a part
 # of its history: the checkout of GitHub Actions fetches one commit unless fetch-depth says otherwise
 SHALLOW = ("; the repository is shallow, it holds only a part of its history: fetch the commit first, in GitHub "
            "Actions with fetch-depth: 0 for actions/checkout")
+# The variables with which git names a repository, its work tree, its index or its objects to the
+# commands it starts, a hook among them: what git rev-parse --local-env-vars of git 2.53.0 lists,
+# without the two that carry the configuration of the call (GIT_CONFIG_PARAMETERS, GIT_CONFIG_COUNT).
+# git clears the same names and keeps the same two when it starts a command in another repository
+# (prepare_other_repo_env in run-command.c of git 2.53.0)
+PLACES_OF_GIT = frozenset((
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_OBJECT_DIRECTORY", "GIT_DIR", "GIT_WORK_TREE",
+    "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE", "GIT_INDEX_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE",
+    "GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_COMMON_DIR"))
 
 
 def stop(message):
@@ -543,16 +556,36 @@ def baseline_lines(path):
         return counted_lines(handle)
 
 
+def program_of_git():
+    """The name under which git is called: git, and on Windows the path of git.exe in the first
+    folder of PATH that holds one. For a program that is named without a path, Windows looks in the
+    current directory before it looks in PATH, so a file git.exe of the project the caller stands
+    in would be run in place of git. A folder of PATH that is no full path is left out, since it
+    would be read from the current directory too."""
+    if os.name != "nt":
+        return "git"
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        candidate = os.path.join(folder.strip("\""), "git.exe")
+        if os.path.isabs(candidate) and os.path.isfile(candidate):
+            return candidate
+    raise FileNotFoundError("no folder of PATH holds git.exe")
+
+
 def git(folder, *words):
-    """Calls git from a folder: its exit code, what it printed, and what it said on one line.
+    """Calls git from a folder: its exit code, what it printed, and the first line of what it said.
 
     git is called with its arguments as they are, without a shell. It reads nothing from the
     caller, and it says what it has to say in English whatever the language of the machine, as the
-    script does. Raises OSError when git cannot be run.
+    script does. It finds the repository from the folder alone: the variables with which git names
+    a repository to the commands it starts do not reach it, so that a call from a hook of git reads
+    the repository around the file too. Raises OSError when git cannot be run.
     """
-    done = subprocess.run(["git", "-C", folder, *words], stdin=subprocess.DEVNULL, capture_output=True,
-                          env=dict(os.environ, LC_ALL="C"))
-    return done.returncode, done.stdout, " ".join(done.stderr.decode("utf-8", "replace").split())
+    environment = {name: value for name, value in os.environ.items() if name not in PLACES_OF_GIT}
+    environment["LC_ALL"] = "C"
+    done = subprocess.run([program_of_git(), "-C", folder, *words], stdin=subprocess.DEVNULL, capture_output=True,
+                          env=environment)
+    said = done.stderr.decode("utf-8", "replace").strip().splitlines()
+    return done.returncode, done.stdout, " ".join(said[0].split()) if said else ""
 
 
 def lines_at(path, revision):
@@ -561,35 +594,53 @@ def lines_at(path, revision):
 
     git is asked from the folder of the file for the file as ./<name>, so the repository is the
     one the file lies in and not the one the caller stands in. The revision is what the caller
-    gave, and one call alone holds it: behind --end-of-options, so that a word that starts with a
-    hyphen is a revision and no option of git, and with ^{commit} behind it, so that it names a
-    commit. git ends that call with 1 for a range and prints the id with ^ in front for
-    ^<revision>, so the script goes on only with the id of one commit. Of that commit it asks
-    first what stands at the place of the file, since a folder is no file, and then for the file.
-    The calls are those git keeps stable for scripts (rev-parse, cat-file). What git holds is read
-    as a file on the disk is: UTF-8, by its lines.
+    gave, and git alone reads it, as it is and behind --end-of-options, so that a word that starts
+    with a hyphen is a revision and no option of git. Where git reads one revision in it, the
+    script goes on with the id git printed: it asks for the commit of that id, which follows a tag
+    to its commit, then for what that commit holds at the place of the file, and then for the
+    file. Where git does not read one revision, the script asks what git reads instead: ids alone
+    are a range or a commit that is shut out, and everything else is a name git does not know.
+    A file is what git keeps as one; a folder, a link and a submodule are none, and what git holds
+    of a link is the path it points to. The calls are among those git keeps stable for scripts
+    (rev-parse, ls-tree, cat-file). What git holds is read as a file on the disk is: UTF-8, by its
+    lines.
     """
     def cannot(reason):
         stop("cannot read the baseline file %s at the revision %s: %s" % (path, revision, reason))
+
+    def shallow():
+        return SHALLOW if git(folder, "rev-parse", "--is-shallow-repository")[1].strip() == b"true" else ""
 
     folder, file = os.path.dirname(path) or ".", "./" + os.path.basename(path)
     try:
         status, _, said = git(folder, "rev-parse", "--git-dir")
         if status:
             cannot("git reads no repository around the file (git: %s)" % said)
-        status, printed, _ = git(folder, "rev-parse", "--verify", "--quiet", "--end-of-options", revision + "^{commit}")
-        commit = printed.decode("utf-8", "replace").strip()
-        if status or not COMMIT_ID.fullmatch(commit):
-            if ".." in revision or revision.startswith("^") or not status:
+        status, printed, _ = git(folder, "rev-parse", "--verify", "--quiet", "--end-of-options", revision)
+        named = printed.decode("utf-8", "replace").strip()
+        if status or not OBJECT_ID.fullmatch(named):
+            # git echoes --end-of-options where it is not asked to verify
+            status, printed, said = git(folder, "rev-parse", "--end-of-options", revision)
+            read = [word for word in printed.decode("utf-8", "replace").split() if word != "--end-of-options"]
+            if not status and read and all(OBJECT_ID.fullmatch(word.lstrip("^")) for word in read):
                 cannot("the revision does not name one commit")
-            shallow = git(folder, "rev-parse", "--is-shallow-repository")[1].strip() == b"true"
-            cannot("git knows no commit of that name" + (SHALLOW if shallow else ""))
-        status, printed, said = git(folder, "cat-file", "-t", commit + ":" + file)
+            cannot("git knows no commit of that name%s%s" % (" (git: %s)" % said if said else "", shallow()))
+        status, printed, _ = git(folder, "rev-parse", "--verify", "--quiet", named + "^{commit}")
+        commit = printed.decode("utf-8", "replace").strip()
+        if status or not OBJECT_ID.fullmatch(commit):
+            cannot("git knows no commit of that name" + shallow())
+        status, printed, said = git(folder, "ls-tree", "-z", commit, file)
         if status:
-            cannot("the revision does not hold the file (git: %s)" % said)
-        if printed.strip() != b"blob":
-            cannot("the revision holds a folder at the place of the file")
-        status, printed, said = git(folder, "cat-file", "blob", commit + ":" + file)
+            cannot("git does not list what the commit holds (git: %s)" % said)
+        # <mode> <kind> <id>, then a tab and the name; nothing where the commit has no such name
+        entry = printed.split(b"\0")[0].partition(b"\t")[0].split()
+        if len(entry) != 3:
+            cannot("the revision does not hold the file")
+        mode, kind, held = entry
+        no_file = {b"tree": "a folder", b"commit": "a submodule"}.get(kind, "a link" if mode == b"120000" else "")
+        if no_file:
+            cannot("the revision holds %s at the place of the file" % no_file)
+        status, printed, said = git(folder, "cat-file", "blob", held.decode("ascii", "replace"))
         if status:
             cannot("git does not give the file (git: %s)" % said)
     except OSError as error:
@@ -737,8 +788,9 @@ def compare(files, page_file, revision):
         new = read_baseline(files[0])
         old = lines_at(files[0], revision)
         print("older: %s at %s: %d detected mutants" % (name, revision, sum(old.values())))
-        states = paragraph("The baseline file %%s at the revision %%s (%d detected mutants) against the file as it "
-                           "is now (%d detected mutants)." % (sum(old.values()), sum(new.values())), name, revision)
+        states = paragraph("The baseline file %%s: its older state at the revision %%s (%d detected mutants) against "
+                           "its newer state, the file as it is now (%d detected mutants)."
+                           % (sum(old.values()), sum(new.values())), name, revision)
         same = paragraph("No difference: the file holds the lines it held at the revision %s.", revision)
     print("newer: %s: %d detected mutants" % (name, sum(new.values())))
     removed, added = [], []
