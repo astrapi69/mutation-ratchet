@@ -42,10 +42,13 @@ mutants (at most 200 rows, the log holds the rest), update the number of lines i
 summary that cannot be written is said on standard error and changes neither the exit code nor
 the log. Without the variable nothing is written.
 
-With --html, check also writes an HTML page of what it found (#90): the sentences of the log,
-and every changed mutant with its kind of change, under the class or the module its line begins
-with. The page is one file that stands alone, without a script and without anything it would
-load, and the same call on the same files writes the same bytes. --html=<file> names the file;
+With --html, check also writes an HTML page of what it found (#90): at its top the figures of
+the report, of the file and of each kind of change, and a bar of their shares, then the
+sentences of the log, and every changed mutant with its kind of change, under the class or the
+module its line begins with; such a part folds, and beside its name stand the counts of its
+kinds. The page follows the light or the dark colours of the reader's system. It is one file
+that stands alone, without a script and without anything it would load, and the same call on
+the same files writes the same bytes. --html=<file> names the file;
 --html alone writes mutation-ratchet.html beside the report, for a folder of mutmut beside the
 folder and never inside it. The word behind --html is never its file. check prints and returns
 what it does without the option. A page that cannot be written is said on standard error and
@@ -195,20 +198,62 @@ FROM_AN_EMPTY_FOLDER = "; if mutmut went on in the folder of an earlier run, sta
 # The page check writes beside the report when --html names no file (#90)
 PAGE_NAME = "mutation-ratchet.html"
 # The style of a page, inside it: the page loads nothing. The kind of a change stands in words in
-# its row, and the colour of the row only repeats it (WCAG 2.2, 1.4.1 Use of Color).
+# its row and a count stands as a number beside its name; the colour of a row, its sign and the bar
+# only repeat them (WCAG 2.2, 1.4.1 Use of Color). The colours are named once, for a light screen
+# and for a dark one, and the page takes the ones the reader's system asks for.
 PAGE_STYLE = (
-    "body { background: #ffffff; color: #1a1a1a; font-family: sans-serif; line-height: 1.5; "
+    ":root { color-scheme: light dark; --page: #ffffff; --text: #1f2328; --soft: #59636e; --edge: #d1d9e0; "
+    "--head: #f6f8fa; --kept: #8c959f; --lost: #cf222e; --lost-row: #ffebe9; --gone: #9a6700; "
+    "--gone-row: #fff8c5; --new: #1a7f37; --new-row: #dafbe1; }\n"
+    "@media (prefers-color-scheme: dark) {\n"
+    ":root { --page: #0d1117; --text: #f0f6fc; --soft: #9198a1; --edge: #3d444d; --head: #151b23; "
+    "--kept: #656c76; --lost: #f85149; --lost-row: #3c1618; --gone: #d29922; --gone-row: #362a08; "
+    "--new: #3fb950; --new-row: #12301b; }\n"
+    "}\n"
+    "body { background: var(--page); color: var(--text); font-family: system-ui, sans-serif; line-height: 1.5; "
     "margin: 2em auto; max-width: 75em; padding: 0 1em; }\n"
-    "h1 { font-size: 1.5em; }\n"
-    "h2 { font-size: 1.1em; margin-top: 2em; }\n"
-    "code { font-family: monospace; overflow-wrap: anywhere; white-space: pre-wrap; }\n"
+    "h1 { font-size: 1.6em; margin: 0 0 0.8em; }\n"
+    "dl.figures { display: flex; flex-wrap: wrap; gap: 0.8em; margin: 0 0 1em; }\n"
+    "div.figure { border: 1px solid var(--edge); border-radius: 0.5em; border-top: 0.3em solid var(--kept); "
+    "display: flex; flex: 1 1 9em; flex-direction: column; justify-content: space-between; padding: 0.6em 0.9em; }\n"
+    "div.figure.lost { border-top-color: var(--lost); }\n"
+    "div.figure.gone { border-top-color: var(--gone); }\n"
+    "div.figure.new { border-top-color: var(--new); }\n"
+    "dt { color: var(--soft); font-size: 0.85em; }\n"
+    "dd { font-size: 1.8em; font-weight: 600; margin: 0; }\n"
+    "svg.bar { border-radius: 0.3em; display: block; height: 0.8em; margin: 0 0 1.5em; width: 100%; }\n"
+    "rect.kept { fill: var(--kept); }\n"
+    "rect.lost { fill: var(--lost); }\n"
+    "rect.gone { fill: var(--gone); }\n"
+    "rect.new { fill: var(--new); }\n"
+    "details { border: 1px solid var(--edge); border-radius: 0.5em; margin-top: 1.2em; overflow: hidden; }\n"
+    "summary { background: var(--head); cursor: pointer; padding: 0.5em 0.9em; }\n"
+    "h2 { display: inline; font-size: 1em; }\n"
+    "span.tally { color: var(--soft); font-size: 0.85em; margin-left: 0.8em; }\n"
+    "span.lost { color: var(--lost); }\n"
+    "span.gone { color: var(--gone); }\n"
+    "span.new { color: var(--new); }\n"
+    "code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; white-space: pre-wrap; }\n"
     "table { border-collapse: collapse; width: 100%; }\n"
-    "th, td { border: 1px solid #b0b0b0; padding: 0.3em 0.6em; text-align: left; vertical-align: top; }\n"
-    "th { background: #eeeeee; }\n"
+    "th, td { border-top: 1px solid var(--edge); padding: 0.35em 0.9em; text-align: left; vertical-align: top; }\n"
+    "th { color: var(--soft); font-size: 0.85em; }\n"
+    "th:first-child, td:first-child { border-left: 0.3em solid transparent; }\n"
     "td:first-child { white-space: nowrap; }\n"
-    "tr.lost td:first-child { background: #fbe3e1; }\n"
-    "tr.gone td:first-child { background: #fdf0d0; }\n"
-    "tr.new td:first-child { background: #e0f2e4; }\n")
+    "tr.lost td { background: var(--lost-row); }\n"
+    "tr.gone td { background: var(--gone-row); }\n"
+    "tr.new td { background: var(--new-row); }\n"
+    "tr.lost td:first-child { border-left-color: var(--lost); }\n"
+    "tr.gone td:first-child { border-left-color: var(--gone); }\n"
+    "tr.new td:first-child { border-left-color: var(--new); }\n"
+    "tr.lost td:first-child::before { content: \"\\2212\\00a0\"; }\n"
+    "tr.gone td:first-child::before { content: \"\\2212\\00a0\"; }\n"
+    "tr.new td:first-child::before { content: \"+\\00a0\"; }\n"
+    "footer { color: var(--soft); font-size: 0.85em; margin-top: 2em; }\n")
+# How wide the bar of a page is, in its own units: the shares are whole parts of it
+BAR = 1000
+# The last line of a page: the tool by its name and its address as text. The page holds no link,
+# as it holds nothing else a click or a load would follow.
+PAGE_FOOT = "<footer>Written by mutation-ratchet, https://github.com/astrapi69/mutation-ratchet</footer>\n"
 # The kinds of change a page names, those of a check and those of compare, each with the class of
 # its row
 KINDS = {"no longer detected": "lost", "gone from the report": "gone", "new and detected": "new",
@@ -311,15 +356,46 @@ def paragraph(words, *values):
     return "<p>%s%s</p>\n" % ("".join(part + code(value) for part, value in zip(parts, values)), parts[-1])
 
 
-def page(title, said, rows, closing=""):
-    """The text of a page: its title, the paragraphs before the changed lines, the lines, and the
-    paragraphs behind them.
+def figures_of(figures):
+    """The figures under the title of a page, as a list of terms: each is (what is counted, the
+    count, the class of its kind or no class). No figures are no list."""
+    if not figures:
+        return ""
+    return "<dl class=\"figures\">\n%s</dl>\n" % "".join(
+        "<div class=\"%s\"><dt>%s</dt><dd>%s</dd></div>\n"
+        % (("figure " + kind).strip(), html.escape(counted), html.escape(count)) for counted, count, kind in figures)
+
+
+def bar_of(shares):
+    """The bar under the figures: the shares side by side, each (what is counted, the count, the
+    class of its kind) and as wide as its count is of all counts, in whole parts of BAR. The words
+    of the bar name every share with its count, for a reader who does not see it. A share too small
+    for a part has none, and counts of nothing are no bar."""
+    total = sum(count for _, count, _ in shares)
+    if not total:
+        return ""
+    parts, before = "", 0
+    for _, count, kind in shares:
+        start, end = BAR * before // total, BAR * (before + count) // total
+        before += count
+        if end > start:
+            parts += "<rect class=\"%s\" x=\"%d\" y=\"0\" width=\"%d\" height=\"12\"/>\n" % (kind, start, end - start)
+    return ("<svg class=\"bar\" role=\"img\" aria-label=\"%s\" viewBox=\"0 0 %d 12\" preserveAspectRatio=\"none\">\n"
+            "%s</svg>\n" % (html.escape(", ".join("%d %s" % (count, counted) for counted, count, _ in shares)),
+                            BAR, parts))
+
+
+def page(title, said, rows, closing="", figures=(), shares=()):
+    """The text of a page: its title, the figures and the bar of the shares, the paragraphs before
+    the changed lines, the lines, and the paragraphs behind them.
 
     rows are (change, mark, line) in the order of the log: the kind of the change in words, what is
     added to these words for this line, and the line. A line stands whole, as the file has it, under
     what it begins with, the class for PIT and the module for mutmut, as update groups the file.
     The groups are sorted and so are the lines of a group, and the kinds of one line keep the order
-    of the log. Every row is on the page: a file has no limit as the job summary has one.
+    of the log. Every row is on the page: a file has no limit as the job summary has one. A group is
+    a part that folds and is open; beside its name stand the counts of its kinds, in the order of
+    the log.
 
     The page is one file that stands alone: its style inside it, no script and nothing it would
     load. It holds nothing that changes from run to run, so the same call writes the same text.
@@ -329,16 +405,24 @@ def page(title, said, rows, closing=""):
         groups.setdefault(row[2].split(" | ", 1)[0], []).append(row)
     lines = ""
     for group in sorted(groups):
-        lines += ("<h2>%s</h2>\n<table>\n<thead>\n<tr><th>Change</th><th>Mutant</th></tr>\n</thead>\n<tbody>\n"
-                  % code(group))
+        counts = {}
+        for change, mark, _ in groups[group]:
+            counts[change, mark] = counts.get((change, mark), 0) + 1
+        tally = ", ".join("<span class=\"%s\">%d %s</span>" % (KINDS[change], count, html.escape(change + mark))
+                          for (change, mark), count in counts.items())
+        lines += ("<details open>\n<summary><h2>%s</h2> <span class=\"tally\">%s</span></summary>\n"
+                  "<table>\n<thead>\n<tr><th>Change</th><th>Mutant</th></tr>\n</thead>\n<tbody>\n"
+                  % (code(group), tally))
         for change, mark, line in sorted(groups[group], key=lambda row: row[2]):
             lines += "<tr class=\"%s\"><td>%s</td><td>%s</td></tr>\n" % (
                 KINDS[change], html.escape(change + mark), code(line))
-        lines += "</tbody>\n</table>\n"
+        lines += "</tbody>\n</table>\n</details>\n"
     return ("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
-            "<title>%s</title>\n<style>\n%s</style>\n</head>\n<body>\n<h1>%s</h1>\n%s%s%s</body>\n</html>\n"
-            % (html.escape(title), PAGE_STYLE, html.escape(title), said, lines, closing))
+            "<meta name=\"color-scheme\" content=\"light dark\">\n"
+            "<title>%s</title>\n<style>\n%s</style>\n</head>\n<body>\n<h1>%s</h1>\n%s%s%s%s%s%s</body>\n</html>\n"
+            % (html.escape(title), PAGE_STYLE, html.escape(title), figures_of(figures), bar_of(shares), said, lines,
+               closing, PAGE_FOOT))
 
 
 def write_page(path, text):
@@ -693,12 +777,13 @@ def renumbered(of_the_file, new):
     return sum(min(count, missed[line]) for line, count in without_numbers(new).items())
 
 
-def check_page(page_file, strictness, said, rows=(), closing=""):
-    """Writes the page of a check when the call asked for one. A page that cannot be written is
-    said on standard error and changes nothing else, as a job summary that cannot be written."""
+def check_page(page_file, strictness, said, glance, rows=(), closing=""):
+    """Writes the page of a check when the call asked for one: glance is its figures and the shares
+    of its bar. A page that cannot be written is said on standard error and changes nothing else,
+    as a job summary that cannot be written."""
     if page_file is None:
         return
-    error = write_page(page_file, page("Mutation ratchet: check, %s" % strictness, said, rows, closing))
+    error = write_page(page_file, page("Mutation ratchet: check, %s" % strictness, said, rows, closing, *glance))
     if error:
         print("cannot write the HTML page %s: %s" % (page_file, error), file=sys.stderr)
 
@@ -724,15 +809,27 @@ def check(report, path, strictness="strict", page_file=None):
                          ("new and detected, not in the file", new)):
         for line in lines:
             print("%s: %s" % (label, line))
+    lenient = strictness == "lenient"
+    # What the page shows at a glance. The figures: the report, the file, and the three kinds of a
+    # change, the two that do not fail a lenient check marked as their rows are. The bar: the lines
+    # of the file that stay as they are, then the three kinds.
+    information = " (information)" if lenient else ""
+    in_the_file = sum(baseline.values())
+    glance = ([("mutants detected in the report", "%d of %d" % (sum(detected.values()), sum(every.values())), ""),
+               ("detected mutants in the baseline file", str(in_the_file), ""),
+               ("no longer detected", str(len(lost)), "lost"),
+               ("gone from the report" + information, str(len(gone)), "gone"),
+               ("new and detected" + information, str(len(new)), "new")],
+              [("unchanged", in_the_file - len(lost) - len(gone), "kept"), ("no longer detected", len(lost), "lost"),
+               ("gone from the report", len(gone), "gone"), ("new and detected", len(new), "new")])
     if not (lost or gone or new):
         print("ratchet: the detected mutants of the report are the lines of %s" % name)
         summarise("### Mutation ratchet: check, %s\n\n%s. No difference: the detected mutants of the report "
                   "are the lines of %s.\n\n%s" % (strictness, counted, span(name), paragraphs(notes)))
         check_page(page_file, strictness, said + paragraph(
-            "No difference: the detected mutants of the report are the lines of %s.", name))
+            "No difference: the detected mutants of the report are the lines of %s.", name), glance)
         return 0
     counts = "%d no longer detected, %d gone from the report, %d new and detected" % (len(lost), len(gone), len(new))
-    lenient = strictness == "lenient"
     if lenient:
         print("ratchet: lenient: %s; only no longer detected fails the check" % counts)
     else:
@@ -748,9 +845,8 @@ def check(report, path, strictness="strict", page_file=None):
             + [("new and detected", line) for line in new])
     summarise(check_summary(tool, strictness, counted, notes, counts, pairs, rows, path))
     # The kinds in the words of the job summary, the two that do not fail a lenient check marked as there
-    check_page(page_file, strictness, said,
-               [(change, " (information)" if lenient and change != "no longer detected" else "", line)
-                for change, line in rows],
+    check_page(page_file, strictness, said, glance,
+               [(change, information if change != "no longer detected" else "", line) for change, line in rows],
                paragraph("If this is the intended state, rewrite the file and commit it: %s.", tool.rewrite % path))
     if lenient and not lost:
         return 0
@@ -822,7 +918,14 @@ def compare(files, page_file, revision):
     print("compare: " + counts)
     said = states + (paragraph(counts + ".") if removed or added else same) + paragraph(COMPARE_LIMIT + ".")
     rows = [("no longer in the file", "", line) for line in removed] + [("new in the file", "", line) for line in added]
-    error = write_page(page_file, page("Mutation ratchet: compare", said, rows))
+    # At a glance: the two states and the two kinds of a change, and in the bar the lines of the
+    # older state the newer one still holds, then the two kinds
+    figures = [("detected mutants in the older state", str(sum(old.values())), ""),
+               ("detected mutants in the newer state", str(sum(new.values())), ""),
+               ("no longer in the file", str(len(removed)), "gone"), ("new in the file", str(len(added)), "new")]
+    shares = [("unchanged", sum(old.values()) - len(removed), "kept"), ("no longer in the file", len(removed), "gone"),
+              ("new in the file", len(added), "new")]
+    error = write_page(page_file, page("Mutation ratchet: compare", said, rows, "", figures, shares))
     if error:
         stop("cannot write the HTML page %s: %s" % (page_file, error))
     print("compare: wrote the page %s" % page_file)

@@ -3,6 +3,10 @@
 *.bat           text eol=crlf
 *.jar           binary
 *.jpg           binary
+*.png           binary
+# The example pages are held byte for byte against what the script writes, and it ends a line
+# with a line feed on every platform: a checkout on Windows gives them no other line end
+/docs/examples/*.html -text
 # The folders mutmut wrote stay byte for byte as it wrote them: the one from Windows keeps its
 # line ends, and the ones from Linux get none of Windows on a checkout there
 /tests/fixtures/mutmut/*/mutants/** -text

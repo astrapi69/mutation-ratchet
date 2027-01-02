@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Mutation ratchet: check, strict</title>
+<style>
+:root { color-scheme: light dark; --page: #ffffff; --text: #1f2328; --soft: #59636e; --edge: #d1d9e0; --head: #f6f8fa; --kept: #8c959f; --lost: #cf222e; --lost-row: #ffebe9; --gone: #9a6700; --gone-row: #fff8c5; --new: #1a7f37; --new-row: #dafbe1; }
+@media (prefers-color-scheme: dark) {
+:root { --page: #0d1117; --text: #f0f6fc; --soft: #9198a1; --edge: #3d444d; --head: #151b23; --kept: #656c76; --lost: #f85149; --lost-row: #3c1618; --gone: #d29922; --gone-row: #362a08; --new: #3fb950; --new-row: #12301b; }
+}
+body { background: var(--page); color: var(--text); font-family: system-ui, sans-serif; line-height: 1.5; margin: 2em auto; max-width: 75em; padding: 0 1em; }
+h1 { font-size: 1.6em; margin: 0 0 0.8em; }
+dl.figures { display: flex; flex-wrap: wrap; gap: 0.8em; margin: 0 0 1em; }
+div.figure { border: 1px solid var(--edge); border-radius: 0.5em; border-top: 0.3em solid var(--kept); display: flex; flex: 1 1 9em; flex-direction: column; justify-content: space-between; padding: 0.6em 0.9em; }
+div.figure.lost { border-top-color: var(--lost); }
+div.figure.gone { border-top-color: var(--gone); }
+div.figure.new { border-top-color: var(--new); }
+dt { color: var(--soft); font-size: 0.85em; }
+dd { font-size: 1.8em; font-weight: 600; margin: 0; }
+svg.bar { border-radius: 0.3em; display: block; height: 0.8em; margin: 0 0 1.5em; width: 100%; }
+rect.kept { fill: var(--kept); }
+rect.lost { fill: var(--lost); }
+rect.gone { fill: var(--gone); }
+rect.new { fill: var(--new); }
+details { border: 1px solid var(--edge); border-radius: 0.5em; margin-top: 1.2em; overflow: hidden; }
+summary { background: var(--head); cursor: pointer; padding: 0.5em 0.9em; }
+h2 { display: inline; font-size: 1em; }
+span.tally { color: var(--soft); font-size: 0.85em; margin-left: 0.8em; }
+span.lost { color: var(--lost); }
+span.gone { color: var(--gone); }
+span.new { color: var(--new); }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; white-space: pre-wrap; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border-top: 1px solid var(--edge); padding: 0.35em 0.9em; text-align: left; vertical-align: top; }
+th { color: var(--soft); font-size: 0.85em; }
+th:first-child, td:first-child { border-left: 0.3em solid transparent; }
+td:first-child { white-space: nowrap; }
+tr.lost td { background: var(--lost-row); }
+tr.gone td { background: var(--gone-row); }
+tr.new td { background: var(--new-row); }
+tr.lost td:first-child { border-left-color: var(--lost); }
+tr.gone td:first-child { border-left-color: var(--gone); }
+tr.new td:first-child { border-left-color: var(--new); }
+tr.lost td:first-child::before { content: "\2212\00a0"; }
+tr.gone td:first-child::before { content: "\2212\00a0"; }
+tr.new td:first-child::before { content: "+\00a0"; }
+footer { color: var(--soft); font-size: 0.85em; margin-top: 2em; }
+</style>
+</head>
+<body>
+<h1>Mutation ratchet: check, strict</h1>
+<dl class="figures">
+<div class="figure"><dt>mutants detected in the report</dt><dd>13 of 18</dd></div>
+<div class="figure"><dt>detected mutants in the baseline file</dt><dd>18</dd></div>
+<div class="figure lost"><dt>no longer detected</dt><dd>0</dd></div>
+<div class="figure gone"><dt>gone from the report</dt><dd>6</dd></div>
+<div class="figure new"><dt>new and detected</dt><dd>1</dd></div>
+</dl>
+<svg class="bar" role="img" aria-label="12 unchanged, 0 no longer detected, 6 gone from the report, 1 new and detected" viewBox="0 0 1000 12" preserveAspectRatio="none">
+<rect class="kept" x="0" y="0" width="631" height="12"/>
+<rect class="gone" x="631" y="0" width="316" height="12"/>
+<rect class="new" x="947" y="0" width="53" height="12"/>
+</svg>
+<p>The baseline file <code>mutation-baseline.txt</code> against the report <code>mutants</code>.</p>
+<p>13 of 18 mutants detected (72%).</p>
+<p>5 of the mutants that are not detected have no test (mutmut: no tests).</p>
+<p><code>mutation-baseline.txt</code>: 18 detected mutants.</p>
+<p>0 no longer detected, 6 gone from the report, 1 new and detected.</p>
+<details open>
+<summary><h2><code>shop.price_calculator</code></h2> <span class="tally"><span class="gone">6 gone from the report</span>, <span class="new">1 new and detected</span></span></summary>
+<table>
+<thead>
+<tr><th>Change</th><th>Mutant</th></tr>
+</thead>
+<tbody>
+<tr class="gone"><td>gone from the report</td><td><code>shop.price_calculator | PriceCalculator.total | return _rounded(amount) =&gt; return _rounded(None)</code></td></tr>
+<tr class="new"><td>new and detected</td><td><code>shop.price_calculator | PriceCalculator.total | return _to_cents(amount) =&gt; return _to_cents(None)</code></td></tr>
+<tr class="gone"><td>gone from the report</td><td><code>shop.price_calculator | _rounded | return round(amount, 2) =&gt; return round(2)</code></td></tr>
+<tr class="gone"><td>gone from the report</td><td><code>shop.price_calculator | _rounded | return round(amount, 2) =&gt; return round(None, 2)</code></td></tr>
+<tr class="gone"><td>gone from the report</td><td><code>shop.price_calculator | _rounded | return round(amount, 2) =&gt; return round(amount, )</code></td></tr>
+<tr class="gone"><td>gone from the report</td><td><code>shop.price_calculator | _rounded | return round(amount, 2) =&gt; return round(amount, 3)</code></td></tr>
+<tr class="gone"><td>gone from the report</td><td><code>shop.price_calculator | _rounded | return round(amount, 2) =&gt; return round(amount, None)</code></td></tr>
+</tbody>
+</table>
+</details>
+<p>If this is the intended state, rewrite the file and commit it: <code>mutation-ratchet.py update &lt;mutants folder&gt; mutation-baseline.txt</code>.</p>
+<footer>Written by mutation-ratchet, https://github.com/astrapi69/mutation-ratchet</footer>
+</body>
+</html>

@@ -301,7 +301,7 @@ jobs:
           set -euo pipefail
           test "${OUTCOME}" = failure
           test "${CODE}" = 1
-          grep -F 'no longer detected' "${PAGE}"
+          grep -F '<tr class="lost"><td>no longer detected</td>' "${PAGE}"
           grep -F 'PriceCalculator | total | MathMutator | Replaced integer multiplication with division' "${PAGE}"
           echo "the page of the check is where html-report says"
 
@@ -460,7 +460,7 @@ jobs:
           set -euo pipefail
           test "${ARTIFACT}" = 0
           test "${AT_A_PATH}" = 0
-          grep -F 'no longer in the file' "${PAGE}"
+          grep -F '<tr class="gone"><td>no longer in the file</td>' "${PAGE}"
           grep -F 'taken out by the rewrite' "${PAGE}"
           grep -F 'put in by the rewrite' "${PAGE}"
           grep -F 'not committed yet' "${PAGE}"
@@ -628,7 +628,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(find downloaded -type f | wc -l)" -eq 2
-          grep -F 'no longer detected' downloaded/mutation-ratchet.html
+          grep -F '<tr class="lost"><td>no longer detected</td>' downloaded/mutation-ratchet.html
           grep -F 'PriceCalculator | total | MathMutator | Replaced integer multiplication with division' downloaded/mutation-ratchet.html
           grep -F 'PrimitiveReturnsMutator | replaced int return with 0 for io/github/astrapi69/mutantenjagd/PriceCalculator::total' downloaded/mutation-ratchet.html
           echo "the page names the two mutants the deleted test class lets live"
@@ -639,7 +639,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(find mutmut -type f | wc -l)" -eq 2
-          grep -F 'no longer detected' mutmut/mutation-ratchet.html
+          grep -F '<tr class="lost"><td>no longer detected</td>' mutmut/mutation-ratchet.html
           grep -F 'def __init__(self, discount=1.1):' mutmut/mutation-ratchet.html
           if grep -F 'Replaced integer multiplication with division' mutmut/mutation-ratchet.html; then
             echo "the page is that of the first failed check"
@@ -709,7 +709,7 @@ jobs:
           set -euo pipefail
           ls -la page-of-compare
           test "$(find page-of-compare -type f | wc -l)" -eq 1
-          grep -F 'new in the file' page-of-compare/mutation-ratchet.html
+          grep -F '<tr class="new"><td>new in the file</td>' page-of-compare/mutation-ratchet.html
           grep -F 'not committed yet' page-of-compare/mutation-ratchet.html
           if grep -F 'taken out by the rewrite' page-of-compare/mutation-ratchet.html; then
             echo "the page is against the commit before the rewrite, not against HEAD"

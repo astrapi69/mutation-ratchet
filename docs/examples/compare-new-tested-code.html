@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Mutation ratchet: compare</title>
+<style>
+:root { color-scheme: light dark; --page: #ffffff; --text: #1f2328; --soft: #59636e; --edge: #d1d9e0; --head: #f6f8fa; --kept: #8c959f; --lost: #cf222e; --lost-row: #ffebe9; --gone: #9a6700; --gone-row: #fff8c5; --new: #1a7f37; --new-row: #dafbe1; }
+@media (prefers-color-scheme: dark) {
+:root { --page: #0d1117; --text: #f0f6fc; --soft: #9198a1; --edge: #3d444d; --head: #151b23; --kept: #656c76; --lost: #f85149; --lost-row: #3c1618; --gone: #d29922; --gone-row: #362a08; --new: #3fb950; --new-row: #12301b; }
+}
+body { background: var(--page); color: var(--text); font-family: system-ui, sans-serif; line-height: 1.5; margin: 2em auto; max-width: 75em; padding: 0 1em; }
+h1 { font-size: 1.6em; margin: 0 0 0.8em; }
+dl.figures { display: flex; flex-wrap: wrap; gap: 0.8em; margin: 0 0 1em; }
+div.figure { border: 1px solid var(--edge); border-radius: 0.5em; border-top: 0.3em solid var(--kept); display: flex; flex: 1 1 9em; flex-direction: column; justify-content: space-between; padding: 0.6em 0.9em; }
+div.figure.lost { border-top-color: var(--lost); }
+div.figure.gone { border-top-color: var(--gone); }
+div.figure.new { border-top-color: var(--new); }
+dt { color: var(--soft); font-size: 0.85em; }
+dd { font-size: 1.8em; font-weight: 600; margin: 0; }
+svg.bar { border-radius: 0.3em; display: block; height: 0.8em; margin: 0 0 1.5em; width: 100%; }
+rect.kept { fill: var(--kept); }
+rect.lost { fill: var(--lost); }
+rect.gone { fill: var(--gone); }
+rect.new { fill: var(--new); }
+details { border: 1px solid var(--edge); border-radius: 0.5em; margin-top: 1.2em; overflow: hidden; }
+summary { background: var(--head); cursor: pointer; padding: 0.5em 0.9em; }
+h2 { display: inline; font-size: 1em; }
+span.tally { color: var(--soft); font-size: 0.85em; margin-left: 0.8em; }
+span.lost { color: var(--lost); }
+span.gone { color: var(--gone); }
+span.new { color: var(--new); }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; white-space: pre-wrap; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border-top: 1px solid var(--edge); padding: 0.35em 0.9em; text-align: left; vertical-align: top; }
+th { color: var(--soft); font-size: 0.85em; }
+th:first-child, td:first-child { border-left: 0.3em solid transparent; }
+td:first-child { white-space: nowrap; }
+tr.lost td { background: var(--lost-row); }
+tr.gone td { background: var(--gone-row); }
+tr.new td { background: var(--new-row); }
+tr.lost td:first-child { border-left-color: var(--lost); }
+tr.gone td:first-child { border-left-color: var(--gone); }
+tr.new td:first-child { border-left-color: var(--new); }
+tr.lost td:first-child::before { content: "\2212\00a0"; }
+tr.gone td:first-child::before { content: "\2212\00a0"; }
+tr.new td:first-child::before { content: "+\00a0"; }
+footer { color: var(--soft); font-size: 0.85em; margin-top: 2em; }
+</style>
+</head>
+<body>
+<h1>Mutation ratchet: compare</h1>
+<dl class="figures">
+<div class="figure"><dt>detected mutants in the older state</dt><dd>15</dd></div>
+<div class="figure"><dt>detected mutants in the newer state</dt><dd>18</dd></div>
+<div class="figure gone"><dt>no longer in the file</dt><dd>0</dd></div>
+<div class="figure new"><dt>new in the file</dt><dd>3</dd></div>
+</dl>
+<svg class="bar" role="img" aria-label="15 unchanged, 0 no longer in the file, 3 new in the file" viewBox="0 0 1000 12" preserveAspectRatio="none">
+<rect class="kept" x="0" y="0" width="833" height="12"/>
+<rect class="new" x="833" y="0" width="167" height="12"/>
+</svg>
+<p>The older baseline file <code>mutation-baseline-before.txt</code> (15 detected mutants) against the newer baseline file <code>mutation-baseline.txt</code> (18 detected mutants).</p>
+<p>0 no longer in the file, 3 new in the file.</p>
+<p>A baseline file holds detected mutants only: two versions of it show that a mutant is no longer in the file, and not whether it is no longer detected or gone from the report.</p>
+<details open>
+<summary><h2><code>io.github.astrapi69.mutantenjagd.PriceCalculator</code></h2> <span class="tally"><span class="new">3 new in the file</span></span></summary>
+<table>
+<thead>
+<tr><th>Change</th><th>Mutant</th></tr>
+</thead>
+<tbody>
+<tr class="new"><td>new in the file</td><td><code>io.github.astrapi69.mutantenjagd.PriceCalculator | totalWithShipping | MathMutator | Replaced integer addition with subtraction</code></td></tr>
+<tr class="new"><td>new in the file</td><td><code>io.github.astrapi69.mutantenjagd.PriceCalculator | totalWithShipping | MathMutator | Replaced integer multiplication with division</code></td></tr>
+<tr class="new"><td>new in the file</td><td><code>io.github.astrapi69.mutantenjagd.PriceCalculator | totalWithShipping | PrimitiveReturnsMutator | replaced int return with 0 for io/github/astrapi69/mutantenjagd/PriceCalculator::totalWithShipping</code></td></tr>
+</tbody>
+</table>
+</details>
+<footer>Written by mutation-ratchet, https://github.com/astrapi69/mutation-ratchet</footer>
+</body>
+</html>
