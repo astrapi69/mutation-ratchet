@@ -139,6 +139,11 @@ runner; where the report is a folder of mutmut that is that directory or holds i
 since the script writes no page into the folder of the report. It has the file alone too where the page could not be
 written and where the baseline file is itself called `mutation-ratchet.html`.
 
+One kind of name the artifact cannot hold: `actions/upload-artifact` takes no file whose name holds one of `"`, `:`,
+`<`, `>`, `|`, `*`, `?`, a carriage return or a line feed. With such a baseline file the upload fails, and the step
+of the action with it: after a check that found a difference, and after an `update` that wrote the file, whose
+`exit-code` is 0 all the same. `artifact-name: ''` runs such a file without an upload.
+
 The mode `compare` (#106) is on `develop` and in no release yet. It writes the page of what changed in the baseline
 file since a revision of git, and nothing else: it reads no report, judges nothing and ends with 0 when the page is
 written, with or without a difference. The input `revision` names the commit of the older state, and the newer state

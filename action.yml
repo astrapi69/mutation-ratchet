@@ -215,7 +215,10 @@ runs:
     # The folder is uploaded, not its files by their paths: upload-artifact reads a path as a
     # pattern, so a file whose name holds the signs of a pattern is not found by its path; and it
     # leaves out a file whose name starts with a dot unless include-hidden-files says otherwise.
-    # A folder of the action's own, with a name it chose, holds every file under any name.
+    # A folder of the action's own, with a name it chose, holds the file under the name it has.
+    # One thing stays: upload-artifact refuses a file whose name holds one of " : < > | * ? or a
+    # line break (validateFilePath of its toolkit), whatever way the file is given to it. The
+    # upload fails then, and the action with it; the output exit-code is set before.
     - name: Upload the artifact
       if: steps.artifact.outputs.path != ''
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
