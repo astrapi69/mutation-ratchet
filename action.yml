@@ -41,7 +41,8 @@ inputs:
       check the artifact holds mutation-ratchet.html, the HTML page of what changed, unless
       html-report names a file for that page. In the mode compare the artifact holds that page
       alone, unless html-report names a file for it: then nothing is uploaded. Empty for no
-      upload.
+      upload. Every mode has the same default, and upload-artifact refuses a second upload
+      under a name: two calls of the action in one job that both upload need two names.
     required: false
     default: mutation-baseline
   html-report:
@@ -72,7 +73,10 @@ outputs:
       0 when check found no difference, update wrote the file or compare wrote its page, with
       or without a difference; 1 when check found a difference; 2 when the ratchet could not do
       its work (no report, no file, a wrong mode, no place for the page of compare, a revision
-      git cannot read the file at).
+      git cannot read the file at, or a python3 of the runner that is 3.5, 3.6 or 3.7: the
+      script needs 3.8). A python3 older than 3.5 cannot read the script, and every call ends
+      with 1 then: the one case in which 1 is not the code of a difference. The output is set
+      before the upload, so it holds the code of the ratchet where the upload fails as well.
     value: ${{ steps.ratchet.outputs.exit-code }}
 
 runs:
