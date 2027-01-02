@@ -11,8 +11,10 @@ inputs:
       PIT's XML report, mutations.xml (Maven: target/pit-reports/mutations.xml, Gradle:
       build/reports/pitest/mutations.xml). PIT writes it with the output format XML. Or, for a
       Python project, the folder mutmut works in (mutants). A file is read as the report of PIT,
-      a folder as the folder of mutmut.
-    required: true
+      a folder as the folder of mutmut. The modes check and update need it; without it they end
+      with 2. The mode compare reads no report.
+    required: false
+    default: ''
   baseline:
     description: The file with the detected mutants of the last accepted run.
     required: false
@@ -20,16 +22,26 @@ inputs:
   mode:
     description: >-
       check fails when the detected mutants of the report are not the lines of the file;
-      update rewrites the file from the report.
+      update rewrites the file from the report; compare writes an HTML page of what changed in
+      the file since a revision of git, reads no report and judges nothing.
     required: false
     default: check
+  revision:
+    description: >-
+      Read in the mode compare only: the commit that holds the older state of the baseline file,
+      by whatever git reads as one commit (an id, a branch, a tag, a word such as HEAD~1). The
+      newer state is the file as it is in the workspace. Empty (the default): HEAD.
+    required: false
+    default: ''
   artifact-name:
     description: >-
       The artifact for the file: when check finds a difference, the file as this run would
       write it, and in the mode update the written file, so that nobody has to run the mutation
       tests locally to accept a new state or to make the first file. Beside the file of a failed
       check the artifact holds mutation-ratchet.html, the HTML page of what changed, unless
-      html-report names a file for that page. Empty for no upload.
+      html-report names a file for that page. In the mode compare the artifact holds that page
+      alone, unless html-report names a file for it: then nothing is uploaded. Empty for no
+      upload.
     required: false
     default: mutation-baseline
   html-report:
@@ -41,7 +53,9 @@ inputs:
       the step, as baseline does. Empty (the default): the page of a check that fails on a
       difference goes into the artifact, beside the file, and nothing is written into the
       workspace; where artifact-name is empty too, no page is written. The mode update writes
-      no page.
+      no page. The mode compare writes its page there too, and into the artifact where this
+      input is empty; where artifact-name is empty as well, the page has no place and the
+      action ends with 2.
     required: false
     default: ''
   strictness:
@@ -55,8 +69,10 @@ inputs:
 outputs:
   exit-code:
     description: >-
-      0 when check found no difference or update wrote the file, 1 when check found a
-      difference, 2 when the ratchet could not do its work (no report, no file, a wrong mode).
+      0 when check found no difference, update wrote the file or compare wrote its page, with
+      or without a difference; 1 when check found a difference; 2 when the ratchet could not do
+      its work (no report, no file, a wrong mode, no place for the page of compare, a revision
+      git cannot read the file at).
     value: ${{ steps.ratchet.outputs.exit-code }}
 
 runs:
@@ -74,6 +90,11 @@ runs:
     # Nobody asked for that page, so it never stops a check. The script ends with 2 for a page
     # inside the folder that is the report, so where the folder of the artifact lies there, the
     # check runs without a page, and so it does where the folder cannot be made.
+    #
+    # The mode compare (#106) puts its page in the same two places, and the page is all it makes:
+    # without a place for it the step ends with 2 and says so. It passes the baseline file and,
+    # where the input is not empty, the revision; a report and a strictness are not passed, since
+    # the script takes neither in that mode.
     - name: Ratchet
       id: ratchet
       shell: bash
@@ -82,6 +103,7 @@ runs:
         REPORT: ${{ inputs.report }}
         BASELINE: ${{ inputs.baseline }}
         STRICTNESS: ${{ inputs.strictness }}
+        REVISION: ${{ inputs.revision }}
         HTML_REPORT: ${{ inputs.html-report }}
         ARTIFACT_NAME: ${{ inputs.artifact-name }}
       run: |
@@ -101,25 +123,37 @@ runs:
           return 0
         }
         page=""
-        if [ "${MODE}" = check ]; then
+        if [ "${MODE}" = check ] || [ "${MODE}" = compare ]; then
           if [ -n "${HTML_REPORT}" ]; then
             page="${HTML_REPORT}"
           elif [ -n "${ARTIFACT_NAME}" ]; then
             if folder="$(mktemp -d "${RUNNER_TEMP}/mutation-ratchet.XXXXXX")"; then
               echo "folder=${folder}" >> "${GITHUB_OUTPUT}"
-              if ! in_the_report "${folder}"; then
+              if [ "${MODE}" = compare ] || ! in_the_report "${folder}"; then
                 page="${folder}/mutation-ratchet.html"
                 echo "page=${page}" >> "${GITHUB_OUTPUT}"
               fi
             fi
           fi
         fi
-        if [ -n "${page}" ]; then
+        if [ "${MODE}" = compare ]; then
+          if [ -z "${page}" ]; then
+            echo "mutation-ratchet: the mode compare has no place for its page: name a file with html-report, or an artifact with artifact-name" >&2
+            code=2
+          elif [ -n "${REVISION}" ]; then
+            python3 -I "${GITHUB_ACTION_PATH}/mutation-ratchet.py" compare "${BASELINE}" "--html=${page}" "--revision=${REVISION}"
+            code=$?
+          else
+            python3 -I "${GITHUB_ACTION_PATH}/mutation-ratchet.py" compare "${BASELINE}" "--html=${page}"
+            code=$?
+          fi
+        elif [ -n "${page}" ]; then
           python3 -I "${GITHUB_ACTION_PATH}/mutation-ratchet.py" "${MODE}" "${REPORT}" "${BASELINE}" "${STRICTNESS}" "--html=${page}"
+          code=$?
         else
           python3 -I "${GITHUB_ACTION_PATH}/mutation-ratchet.py" "${MODE}" "${REPORT}" "${BASELINE}" "${STRICTNESS}"
+          code=$?
         fi
-        code=$?
         echo "exit-code=${code}" >> "${GITHUB_OUTPUT}"
 
     - name: The baseline file this run would write
@@ -153,7 +187,8 @@ runs:
 
     # What to upload: the folder of the artifact. After a failed check it holds the rewritten file
     # and the page of the check, when the check wrote it there; after update, a copy of the
-    # written file in a folder of its own.
+    # written file in a folder of its own; after compare, the page it wrote there, and nothing
+    # where html-report named another place for the page.
     - name: The folder to upload
       id: artifact
       if: inputs.artifact-name != ''
@@ -163,6 +198,8 @@ runs:
         MODE: ${{ inputs.mode }}
         REWRITTEN: ${{ steps.rewritten.outputs.folder }}
         BASELINE: ${{ inputs.baseline }}
+        FOLDER: ${{ steps.ratchet.outputs.folder }}
+        PAGE: ${{ steps.ratchet.outputs.page }}
       run: |
         set -euo pipefail
         if [ -n "${REWRITTEN}" ]; then
@@ -171,13 +208,18 @@ runs:
           folder="$(mktemp -d "${RUNNER_TEMP}/mutation-ratchet.XXXXXX")"
           cp -- "${BASELINE}" "${folder}/"
           echo "path=${folder}" >> "${GITHUB_OUTPUT}"
+        elif [ "${MODE}" = compare ] && [ "${CODE}" = 0 ] && [ -n "${PAGE}" ]; then
+          echo "path=${FOLDER}" >> "${GITHUB_OUTPUT}"
         fi
 
     # The folder is uploaded, not its files by their paths: upload-artifact reads a path as a
     # pattern, so a file whose name holds the signs of a pattern is not found by its path; and it
     # leaves out a file whose name starts with a dot unless include-hidden-files says otherwise.
-    # A folder of the action's own, with a name it chose, holds every file under any name.
-    - name: Upload the baseline file
+    # A folder of the action's own, with a name it chose, holds the file under the name it has.
+    # One thing stays: upload-artifact refuses a file whose name holds one of " : < > | * ? or a
+    # line break (validateFilePath of its toolkit), whatever way the file is given to it. The
+    # upload fails then, and the action with it; the output exit-code is set before.
+    - name: Upload the artifact
       if: steps.artifact.outputs.path != ''
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
@@ -186,17 +228,21 @@ runs:
         include-hidden-files: true
         if-no-files-found: error
 
-    # Below the ratchet's section of the job summary: where the file is, once it is uploaded.
+    # Below the ratchet's section of the job summary: where the file is, once it is uploaded. The
+    # script writes no section for compare, so the sentence on its page gets a heading here.
     - name: Name the artifact in the job summary
       if: steps.artifact.outputs.path != ''
       shell: bash
       env:
         NAME: ${{ inputs.artifact-name }}
+        MODE: ${{ inputs.mode }}
         REWRITTEN: ${{ steps.rewritten.outputs.path }}
         PAGE: ${{ steps.rewritten.outputs.page }}
       run: |
         set -euo pipefail
-        if [ -n "${REWRITTEN}" ] && [ -n "${PAGE}" ]; then
+        if [ "${MODE}" = compare ]; then
+          printf '### Mutation ratchet: compare\n\nThe page of what changed in the baseline file is `mutation-ratchet.html` in the artifact `%s` of this run.\n\n' "${NAME}" >> "${GITHUB_STEP_SUMMARY}"
+        elif [ -n "${REWRITTEN}" ] && [ -n "${PAGE}" ]; then
           printf 'The file as this run would write it is in the artifact `%s` of this run, and beside it `mutation-ratchet.html`, a page of what changed: if this is the intended state, take the file from there and commit it.\n\n' "${NAME}" >> "${GITHUB_STEP_SUMMARY}"
         elif [ -n "${REWRITTEN}" ]; then
           printf 'The file as this run would write it is in the artifact `%s` of this run: if this is the intended state, take it from there and commit it.\n\n' "${NAME}" >> "${GITHUB_STEP_SUMMARY}"
