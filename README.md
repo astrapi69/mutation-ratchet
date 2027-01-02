@@ -153,6 +153,16 @@ artifact. With `artifact-name` empty as well the page has no place, and the acti
 read. What git has to hold, and the steps for a pull request, are under
 [The older state from git](#the-older-state-from-git).
 
+The default `artifact-name` is the same in every mode, `mutation-baseline`, and in one job a name is taken once: a
+second upload under it fails with "(409) Conflict: an artifact with this name already exists on the workflow run", and
+the step of the action with it. So a job that calls the action twice gives each call that uploads a name of its own,
+or gives `compare` a file with `html-report`, which uploads nothing. Measured in both orders (run 53278284445,
+2027-01-02): after a check that failed on a difference and uploaded, `compare` wrote its page, set `exit-code` to 0
+and failed in its upload; after a `compare` that uploaded its page, the upload of the failed check failed the same
+way, and the file it would write was not uploaded. Two jobs of one run are no way around it: upload-artifact asks for
+unique names ("Artifact names must be unique", its README at v7.0.2), and that the two jobs of that run, whose
+uploads overlapped, each got an artifact of the name is nothing to build on.
+
 The output `exit-code` is 0 (no difference, the file written, or the page of `compare` written), 1 (`check` found a
 difference) or 2 (the ratchet could not do its work: the report is missing, cannot be parsed or holds no mutants, the
 baseline file cannot be read or written, the mode is wrong, the page of `compare` has no place or git cannot give the

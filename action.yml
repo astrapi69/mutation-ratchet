@@ -41,7 +41,8 @@ inputs:
       check the artifact holds mutation-ratchet.html, the HTML page of what changed, unless
       html-report names a file for that page. In the mode compare the artifact holds that page
       alone, unless html-report names a file for it: then nothing is uploaded. Empty for no
-      upload.
+      upload. Every mode has the same default, and upload-artifact refuses a second upload
+      under a name: two calls of the action in one job that both upload need two names.
     required: false
     default: mutation-baseline
   html-report:
