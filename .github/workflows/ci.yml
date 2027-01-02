@@ -518,6 +518,60 @@ jobs:
           test "${CHECKED_OUTCOME}" = failure
           echo "update wrote its file and the check found its difference; upload-artifact took neither file"
 
+      # The way the README names for such a file: artifact-name empty, so the action uploads
+      # nothing. Then update writes the file and its step succeeds, and a check that finds its
+      # difference ends with 1, the code of the ratchet. A check that passes uploads nothing
+      # whatever artifact-name says, so it succeeds with such a file and the default name.
+      - name: update writes a baseline file whose name holds a colon, and succeeds where artifact-name is empty
+        id: colon-name-no-upload
+        continue-on-error: true
+        uses: ./
+        with:
+          mode: update
+          report: tests/fixtures/new-tested-code.xml
+          baseline: ${{ runner.temp }}/no:upload.txt
+          artifact-name: ''
+
+      - name: A baseline file whose name holds a colon, for the checks without an upload
+        run: cp tests/fixtures/all-detected.baseline.txt "${RUNNER_TEMP}/checked:no-upload.txt"
+
+      - name: check fails on its difference with such a file, where artifact-name is empty
+        id: colon-name-checked-no-upload
+        continue-on-error: true
+        uses: ./
+        with:
+          report: tests/fixtures/test-weakened.xml
+          baseline: ${{ runner.temp }}/checked:no-upload.txt
+          artifact-name: ''
+
+      - name: check passes with such a file and the default artifact-name
+        id: colon-name-passing
+        continue-on-error: true
+        uses: ./
+        with:
+          report: tests/fixtures/all-detected.xml
+          baseline: ${{ runner.temp }}/checked:no-upload.txt
+
+      - name: The calls with the colon and without an upload did their work, and update succeeded
+        env:
+          OUTCOME: ${{ steps.colon-name-no-upload.outcome }}
+          CODE: ${{ steps.colon-name-no-upload.outputs.exit-code }}
+          WRITTEN: ${{ runner.temp }}/no:upload.txt
+          CHECKED_OUTCOME: ${{ steps.colon-name-checked-no-upload.outcome }}
+          CHECKED: ${{ steps.colon-name-checked-no-upload.outputs.exit-code }}
+          PASSING_OUTCOME: ${{ steps.colon-name-passing.outcome }}
+          PASSING: ${{ steps.colon-name-passing.outputs.exit-code }}
+        run: |
+          set -euo pipefail
+          test "${CODE}" = 0
+          test "${OUTCOME}" = success
+          test "$(grep -v '^#' "${WRITTEN}" | grep -c .)" = 18
+          test "${CHECKED}" = 1
+          test "${CHECKED_OUTCOME}" = failure
+          test "${PASSING}" = 0
+          test "${PASSING_OUTCOME}" = success
+          echo "update succeeded without an upload, the check found its difference, the passing check passed"
+
   # The artifact of the failed check holds the 13 mutants the run still detects, the one of
   # update the 18 of the report with new tested code, and the one of the failed check on the
   # folder of mutmut the 17 mutants that run still detects.
