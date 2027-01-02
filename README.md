@@ -122,7 +122,7 @@ With Gradle and the [gradle-pitest-plugin](https://github.com/szpak/gradle-pites
 | --- | --- | --- |
 | `report` | (empty) | PIT's `mutations.xml`, or for a Python project the folder mutmut works in (see [Usage with mutmut](#usage-with-mutmut)). `check` and `update` need it and end with 2 without it; `compare` reads no report |
 | `baseline` | `mutation-baseline.txt` | the file with the detected mutants of the last accepted run |
-| `mode` | `check` | `check` compares, `update` rewrites the file from the report, `compare` writes an HTML page of what changed in the file since a revision of git (see below; on `develop`, in no release yet) |
+| `mode` | `check` | `check` compares, `update` rewrites the file from the report, `compare` writes an HTML page of what changed in the file since a revision of git (see below; new in 1.5.0) |
 | `revision` | (empty) | read with `compare` only: the commit that holds the older state of the baseline file, by whatever git reads as one commit. Empty: `HEAD` |
 | `artifact-name` | `mutation-baseline` | the name of the uploaded artifact: when `check` finds a difference, the file as the run would write it, and beside it the HTML page of what changed; with `update`, the file it wrote; with `compare`, its page alone. Empty for no upload |
 | `strictness` | `strict` | `strict` (default) fails on every difference; `lenient` fails only on a mutant that is no longer detected and reports deletions (`gone from the report`) and newly detected mutants (`new and detected`) as information |
@@ -141,10 +141,10 @@ written and where the baseline file is itself called `mutation-ratchet.html`.
 
 One kind of name the artifact cannot hold: `actions/upload-artifact` takes no file whose name holds one of `"`, `:`,
 `<`, `>`, `|`, `*`, `?`, a carriage return or a line feed. With such a baseline file the upload fails, and the step
-of the action with it: after a check that found a difference, and after an `update` that wrote the file, whose
+of the action with it: after a check that fails on a difference, and after an `update` that wrote the file, whose
 `exit-code` is 0 all the same. `artifact-name: ''` runs such a file without an upload.
 
-The mode `compare` (#106) is on `develop` and in no release yet. It writes the page of what changed in the baseline
+The mode `compare` of the action is new in 1.5.0 (#106). It writes the page of what changed in the baseline
 file since a revision of git, and nothing else: it reads no report, judges nothing and ends with 0 when the page is
 written, with or without a difference. The input `revision` names the commit of the older state, and the newer state
 is the file in the workspace. Where `html-report` names a file, the page is written there and nothing is uploaded;
@@ -156,22 +156,27 @@ read. What git has to hold, and the steps for a pull request, are under
 The output `exit-code` is 0 (no difference, the file written, or the page of `compare` written), 1 (`check` found a
 difference) or 2 (the ratchet could not do its work: the report is missing, cannot be parsed or holds no mutants, the
 baseline file cannot be read or written, the mode is wrong, the page of `compare` has no place or git cannot give the
-older state, Python is older than 3.8, or the script met an error it does not expect, which it shows).
-1 is the code of a difference alone. The action fails on 1 and 2. With `strictness: lenient`, exit code 1 means only
-that a previously detected mutant survives as a regression; code that was deleted or newly covered does not fail the
-check.
+older state, Python is 3.5, 3.6 or 3.7, or the script met an error it does not expect, which it shows).
+1 is the code of a difference alone, but for a Python too old to read the script, see below. The action fails on 1
+and 2. With `strictness: lenient`, exit code 1 means only that a previously detected mutant survives as a regression;
+code that was deleted or newly covered does not fail the check.
 
 The action runs `python3` with the standard library only. Its tests run on `ubuntu-latest` (an Ubuntu 26.04 image with
 Python 3.14 in December 2026); other runners are not tested yet.
 
-The script needs Python 3.8 or newer. On an older Python every call ends with exit code 2 and one line that names the
-Python it needs, before it reads or writes anything. Both were measured once and by hand, in the images `python:3.6` to
-`python:3.9` of Docker Hub (2027-01-01). Run 53145146508 ran the script of v1.4.0, which did not ask for the version
-yet: on Python 3.8.20 and 3.9.25 all of its tests passed (274, 2 of them skipped), on 3.7.17 it read PIT's report and
-no folder of mutmut, and on 3.6.15 every call ended with a traceback and exit code 1. Run 53146180635 ran the script
-that asks: on 3.6.15 and 3.7.17 each of its eight calls ended with 2 and that line, and on 3.8.20 and 3.9.25 all tests
-passed (277, 2 of them skipped). No workflow repeats these runs, so a later change is tested on the Python of the
-runners only.
+The script needs Python 3.8 or newer. On Python 3.5, 3.6 and 3.7 every call ends with exit code 2 and one line that
+names the Python it needs, before it reads or writes anything. A Python older than 3.5 cannot read the script, which
+holds syntax Python has since 3.5, and does not get as far as that line: on Python 3.4 and on Python 2.7 every call
+ends with a `SyntaxError` and exit code 1. The exit codes were measured once and by hand, with eight or nine calls
+each, in the images `python:2.7` and `python:3.4` to `python:3.9` of Docker Hub (2027-01-01 and 2027-01-02); Python
+3.0 to 3.3 were not run, and lack the same syntax as 3.4. Run 53145146508 ran the script of v1.4.0, which did not
+ask for the version yet: on Python 3.8.20 and 3.9.25 all of its tests passed (274, 2 of them skipped), on 3.7.17 it
+read PIT's report and no folder of mutmut, and on 3.6.15 every call ended with a traceback and exit code 1. Run
+53146180635 ran the script that asks: on 3.6.15 and 3.7.17 each of its eight calls ended with 2 and that line, and
+on 3.8.20 and 3.9.25 all tests passed (277, 2 of them skipped). Run 53269916159 ran both scripts on Python 2.7.18,
+3.4.10 and 3.5.10, nine calls each: on 3.5.10 each call of the script that asks ended with 2 and that line, and each
+call of the script of v1.4.0 with a traceback and 1; on 3.4.10 and 2.7.18 each call of either script ended with a
+`SyntaxError` and 1. No workflow repeats these runs, so a later change is tested on the Python of the runners only.
 
 Pin the action to a full-length commit SHA, or lock it in a workflow dependency lockfile: GitHub's
 [secure use reference](https://docs.github.com/en/actions/reference/security/secure-use) names the lockfile as the
@@ -760,7 +765,7 @@ that ends with 2 writes no page.
 The action puts the page of a failed check into its artifact, see the input `html-report` under
 [Usage as a GitHub Action](#usage-as-a-github-action). With `mode: compare` it writes the page of one file against
 its older state in git, see the same section and the steps for a pull request
-[below](#the-older-state-from-git); that mode is on `develop` and in no release yet (#106), and the action has no
+[below](#the-older-state-from-git); that mode is new in 1.5.0 (#106), and the action has no
 call for two files. The Java library, the Maven plugin and the Gradle plugin do not write the page; a build that runs
 the check through one of them can run the script on the same report.
 
@@ -788,8 +793,8 @@ In a workflow for pull requests, the older state is the merge base, the last com
 branch share; against the head of the target branch the page would also show, as no longer in the file, what the
 target branch added since. `actions/checkout` fetches a single commit by default, and for a pull request that commit
 is the merge with the target branch, so the step checks out the head of the pull request with the whole history. The
-mode `compare` of the action takes the merge base as its input `revision`. The mode is on `develop` and in no release
-yet (#106), so until a release holds it the pin is a commit of `develop`:
+mode `compare` of the action takes the merge base as its input `revision`. The mode is new in 1.5.0 (#106), so the
+pin is the commit of that release or of a later one:
 
 ```yaml
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -804,7 +809,7 @@ yet (#106), so until a release holds it the pin is a commit of `develop`:
     echo "sha=${base}" >> "${GITHUB_OUTPUT}"
 
 - name: What the pull request changed in the baseline file
-  uses: astrapi69/mutation-ratchet@<the full SHA of a commit of develop that holds the mode compare>
+  uses: astrapi69/mutation-ratchet@<the full SHA of v1.5.0 or of a later release>
   with:
     mode: compare
     baseline: mutation-baseline.txt

@@ -30,10 +30,11 @@ It writes UTF-8 with a line feed after every line, on every platform.
 
 Both fail with 2 when they cannot do their work: a wrong call, a report or a file that cannot
 be read, a report without mutants, an error the script does not expect. 1 is the code of a
-difference alone.
+difference alone, but for a Python too old to read the script, see below.
 
-The script needs Python 3.8 or newer. On an older Python every call ends with 2 and one line
-that says so, before it reads or writes anything.
+The script needs Python 3.8 or newer. On Python 3.5 to 3.7 every call ends with 2 and one line
+that says so, before it reads or writes anything. A Python older than 3.5 cannot read the script
+and ends every call with a syntax error and 1.
 
 When GITHUB_STEP_SUMMARY names a file, as GitHub Actions does for every step, both append a
 short Markdown section to it, the job summary: check its counts and a table of the changed
@@ -105,11 +106,14 @@ import sys
 
 # The oldest Python the script runs on. It calls what Python has since 3.7 (sys.stdout.reconfigure,
 # capture_output of subprocess.run) and since 3.8 (end_lineno of a node). The version is asked
-# here, before the other modules are loaded and before anything else is done, so that an older
-# Python ends with 2 and says why. Without the question Python 3.6 ended every call with a
+# here, before the other modules are loaded and before anything else is done, so that Python 3.5
+# to 3.7 ends with 2 and says why. Without the question Python 3.6 ended every call with a
 # traceback and 1, the code of a difference, and Python 3.7 read no folder of mutmut (run
 # 53145146508 of the workflow CI, 2027-01-01, in the images python:3.6 and python:3.7 of Docker
-# Hub; in python:3.8 the same run passed every test).
+# Hub; in python:3.8 the same run passed every test). The question does not reach a Python older
+# than 3.5: such a Python cannot read this file, which has a starred item in a list (in git,
+# below) and, for Python 2, print with file=, and ends with a syntax error and 1 before a line of
+# the file runs (run 53269916159, 2027-01-02, in the images python:3.4 and python:2.7).
 OLDEST_PYTHON = (3, 8)
 if sys.version_info < OLDEST_PYTHON:
     print("mutation-ratchet.py: needs Python %d.%d or newer, this is Python %d.%d"
