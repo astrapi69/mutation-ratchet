@@ -25,7 +25,8 @@ USAGE_OF_THE_PAGE = ("       [--html[=<file>]]  ",
 # The elements a page is made of, the ones among all elements that never have an end tag, and the
 # ones that load something
 ELEMENTS = frozenset(("html", "head", "meta", "title", "style", "body", "h1", "h2", "p", "code",
-                      "table", "thead", "tbody", "tr", "th", "td"))
+                      "table", "thead", "tbody", "tr", "th", "td",
+                      "dl", "div", "dt", "dd", "svg", "rect", "details", "summary", "span", "footer"))
 VOID = frozenset(("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track",
                   "wbr"))
 LOADING = frozenset(("script", "link", "img", "iframe", "object", "embed"))
@@ -167,6 +168,32 @@ class Page(HTMLParser):
 
     def attributes(self):
         return [(name, key, value) for name, attributes, _ in self.elements for key, value in attributes.items()]
+
+    def classed(self, tag, word):
+        """The texts of the elements of a tag whose class holds the word."""
+        return [text for name, attributes, text in self.elements
+                if name == tag and word in (attributes.get("class") or "").split()]
+
+    def figures(self):
+        """The figures under the title: what is counted, the count, and the class of its kind, None
+        where it has none."""
+        found, counted, count = [], None, None
+        for name, attributes, text in self.elements:
+            if name == "dt":
+                counted = text
+            elif name == "dd":
+                count = text
+            elif name == "div" and "figure" in (attributes.get("class") or "").split():
+                found.append((counted, count, (attributes["class"].split() + [None])[1]))
+        return found
+
+    def bar(self):
+        """The bar under the figures: what it says to a reader who does not see it, and its parts as
+        (the class of the kind, where it starts, how wide it is), of the 1000 the bar is wide."""
+        said = [attributes.get("aria-label") for name, attributes, _ in self.elements if name == "svg"]
+        parts = [(attributes["class"], int(attributes["x"]), int(attributes["width"]))
+                 for name, attributes, _ in self.elements if name == "rect"]
+        return said, parts
 
 
 class InADirectory(unittest.TestCase):
@@ -429,6 +456,205 @@ class PageOfACheckTest(InADirectory):
                 self.assertEqual(["Mutation ratchet: check, " + strictness], self.read_page().texts("h1"))
                 for path in (without, with_the_page, self.page):
                     os.remove(path)
+
+
+class AtAGlanceTest(InADirectory):
+    """What a reader sees before the sentences and the lines: the figures, the bar of the shares, and
+    every class as a part that folds, with its counts. The sentences, the groups and the cells stay
+    as the tests above read them."""
+
+    UNCHANGED = "%d unchanged, %d no longer detected, %d gone from the report, %d new and detected"
+
+    def test_the_figures_of_a_check_stand_between_the_title_and_the_sentences(self):
+        done = self.check(fixture("test-class-deleted.xml"), "--html=" + self.page)
+
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        page = self.read_page()
+        self.assertEqual([("mutants detected in the report", "13 of 15", None),
+                          ("detected mutants in the baseline file", "15", None),
+                          ("no longer detected", "2", "lost"),
+                          ("gone from the report", "0", "gone"),
+                          ("new and detected", "0", "new")], page.figures())
+        self.assertEqual(1, page.tags.count("dl"))
+        self.assertLess(page.tags.index("h1"), page.tags.index("dl"))
+        self.assertLess(page.tags.index("dl"), page.tags.index("p"))
+
+    def test_the_figures_of_a_lenient_check_are_marked_as_its_rows_are(self):
+        done = self.check(self.three_kinds(), "lenient", "--html=" + self.page)
+
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertEqual([("mutants detected in the report", "2 of 4", None),
+                          ("detected mutants in the baseline file", "4", None),
+                          ("no longer detected", "2", "lost"),
+                          ("gone from the report (information)", "1", "gone"),
+                          ("new and detected (information)", "1", "new")], self.read_page().figures())
+
+    def test_a_check_without_a_difference_has_its_figures_and_a_bar_of_one_part(self):
+        done = self.check(fixture("all-detected.xml"), "--html=" + self.page)
+
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        page = self.read_page()
+        self.assertEqual([("mutants detected in the report", "15 of 15", None),
+                          ("detected mutants in the baseline file", "15", None),
+                          ("no longer detected", "0", "lost"),
+                          ("gone from the report", "0", "gone"),
+                          ("new and detected", "0", "new")], page.figures())
+        self.assertEqual(([self.UNCHANGED % (15, 0, 0, 0)], [("kept", 0, 1000)]), page.bar())
+        self.assertEqual([], [tag for tag in page.tags if tag in ("details", "summary")])
+
+    def test_the_bar_shows_the_shares_of_what_stayed_and_of_every_kind_of_change(self):
+        """Four lines in the file, of which one stays, two are no longer detected and one is gone,
+        and one new line: five parts of a fifth each, the two of one kind side by side."""
+        done = self.check(self.three_kinds(), "--html=" + self.page)
+
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertEqual(([self.UNCHANGED % (1, 2, 1, 1)],
+                          [("kept", 0, 200), ("lost", 200, 400), ("gone", 600, 200), ("new", 800, 200)]),
+                         self.read_page().bar())
+
+    def test_a_share_of_nothing_has_no_part_in_the_bar_and_the_parts_fill_it(self):
+        done = self.check(fixture("test-class-deleted.xml"), "--html=" + self.page)
+
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        said, parts = self.read_page().bar()
+        self.assertEqual([self.UNCHANGED % (13, 2, 0, 0)], said)
+        self.assertEqual([("kept", 0, 866), ("lost", 866, 134)], parts)
+
+    def test_the_bar_is_a_picture_with_words_for_a_reader_who_does_not_see_it(self):
+        self.check(fixture("test-class-deleted.xml"), "--html=" + self.page)
+
+        page = self.read_page()
+        pictures = [attributes for name, attributes, _ in page.elements if name == "svg"]
+        self.assertEqual(1, len(pictures))
+        self.assertEqual("img", pictures[0].get("role"))
+        self.assertEqual(self.UNCHANGED % (13, 2, 0, 0), pictures[0].get("aria-label"))
+        self.assertLess(page.tags.index("dl"), page.tags.index("svg"))
+        self.assertLess(page.tags.index("svg"), page.tags.index("p"))
+
+    def test_a_file_without_lines_against_a_report_gives_a_bar_of_the_new_ones(self):
+        baseline = self.file_of("empty-baseline.txt")
+
+        done = self.check(fixture("all-detected.xml"), "--html=" + self.page, baseline=baseline)
+
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertEqual(([self.UNCHANGED % (0, 0, 0, 15)], [("new", 0, 1000)]), self.read_page().bar())
+
+    def test_every_class_folds_and_is_open_with_the_counts_of_its_kinds(self):
+        done = self.check(self.three_kinds(), "--html=" + self.page)
+
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        page = self.read_page()
+        folds = [attributes for name, attributes, _ in page.elements if name == "details"]
+        self.assertEqual(3, len(folds))
+        for attributes in folds:
+            self.assertIn("open", attributes)
+        # the kinds of a class in the order of the log, whatever the order of its lines
+        self.assertEqual(["1 no longer detected, 1 new and detected", "1 no longer detected",
+                          "1 gone from the report"], page.classed("span", "tally"))
+        self.assertEqual([ALPHA + " 1 no longer detected, 1 new and detected", BETA + " 1 no longer detected",
+                          GAMMA + " 1 gone from the report"], page.texts("summary"))
+        self.assertEqual(3, page.tags.count("h2"))
+        self.assertEqual(3, page.tags.count("table"))
+
+    def test_the_counts_of_a_class_are_marked_as_its_rows_in_a_lenient_check(self):
+        self.check(self.three_kinds(), "lenient", "--html=" + self.page)
+
+        self.assertEqual(["1 no longer detected, 1 new and detected (information)", "1 no longer detected",
+                          "1 gone from the report (information)"], self.read_page().classed("span", "tally"))
+
+    def test_the_counts_of_a_class_count_a_line_once_for_each_time(self):
+        self.file_of("mutation-baseline.txt", TWICE_LINE, TWICE_LINE, TWICE_LINE, TWICE_LINE)
+
+        self.check(fixture("duplicate.xml"), "--html=" + self.page)
+
+        self.assertEqual(["2 gone from the report"], self.read_page().classed("span", "tally"))
+
+    def test_the_sign_of_a_row_is_in_the_style_and_its_cells_read_as_before(self):
+        self.check(self.three_kinds(), "--html=" + self.page)
+
+        page = self.read_page()
+        style = page.texts("style")[0]
+        for kind in ("lost", "gone", "new"):
+            self.assertIn("tr.%s td:first-child::before { content: " % kind, style)
+        self.assertEqual([(ALPHA, [("new and detected", line(ALPHA, "a new one")),
+                                   ("no longer detected", line(ALPHA, "lost one"))]),
+                          (BETA, [("no longer detected", line(BETA, "lost"))]),
+                          (GAMMA, [("gone from the report", line(GAMMA, "gone one"))])], page.groups)
+
+    def test_the_page_has_the_colours_of_a_dark_screen_too(self):
+        self.check(fixture("test-class-deleted.xml"), "--html=" + self.page)
+
+        page = self.read_page()
+        self.assertIn(("meta", {"name": "color-scheme", "content": "light dark"}, ""), page.elements)
+        self.assertIn("@media (prefers-color-scheme: dark) {", page.texts("style")[0])
+
+    def test_the_page_names_the_tool_at_its_end_without_a_link(self):
+        older, newer = fixture("all-detected.baseline.txt"), fixture("new-tested-code.baseline.txt")
+        for args in (("check", fixture("test-class-deleted.xml"), older), ("check", fixture("all-detected.xml"), older),
+                     ("compare", older, newer), ("compare", older, older)):
+            with self.subTest(args=args):
+                run_script(SCRIPT, *args, "--html=" + self.page)
+
+                page = self.read_page()
+                self.assertEqual(["Written by mutation-ratchet, https://github.com/astrapi69/mutation-ratchet"],
+                                 page.texts("footer"))
+                self.assertEqual("footer", page.tags[-1])
+                self.assertNotIn("a", page.tags)
+                os.remove(self.page)
+
+    def test_the_figures_of_compare_are_the_two_states_and_what_changed(self):
+        older, newer = fixture("all-detected.baseline.txt"), fixture("new-tested-code.baseline.txt")
+
+        done = self.compare(older, newer, "--html=" + self.page)
+
+        self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+        page = self.read_page()
+        self.assertEqual([("detected mutants in the older state", "15", None),
+                          ("detected mutants in the newer state", "18", None),
+                          ("no longer in the file", "0", "gone"),
+                          ("new in the file", "3", "new")], page.figures())
+        self.assertEqual((["15 unchanged, 0 no longer in the file, 3 new in the file"],
+                          [("kept", 0, 833), ("new", 833, 167)]), page.bar())
+        self.assertEqual(["3 new in the file"], page.classed("span", "tally"))
+
+    def test_compare_the_other_way_round_counts_what_the_newer_state_no_longer_holds(self):
+        older, newer = fixture("new-tested-code.baseline.txt"), fixture("all-detected.baseline.txt")
+
+        self.compare(older, newer, "--html=" + self.page)
+
+        page = self.read_page()
+        self.assertEqual([("detected mutants in the older state", "18", None),
+                          ("detected mutants in the newer state", "15", None),
+                          ("no longer in the file", "3", "gone"),
+                          ("new in the file", "0", "new")], page.figures())
+        self.assertEqual((["15 unchanged, 3 no longer in the file, 0 new in the file"],
+                          [("kept", 0, 833), ("gone", 833, 167)]), page.bar())
+
+    def test_two_files_without_lines_give_figures_of_zero_and_no_bar(self):
+        older, newer = self.file_of("older.txt"), self.file_of("newer.txt")
+
+        done = self.compare(older, newer, "--html=" + self.page)
+
+        self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+        page = self.read_page()
+        self.assertEqual([("detected mutants in the older state", "0", None),
+                          ("detected mutants in the newer state", "0", None),
+                          ("no longer in the file", "0", "gone"),
+                          ("new in the file", "0", "new")], page.figures())
+        self.assertEqual(([], []), page.bar())
+        self.assertNotIn("svg", page.tags)
+
+    def test_the_name_of_a_class_is_encoded_in_the_part_that_folds(self):
+        baseline = self.write("baseline.txt", "")
+        report = self.report(mutation(GENERIC, ELEMENT))
+
+        self.check(report, "--html=" + self.page, baseline=baseline)
+
+        text = read(self.page)
+        page = Page(text)
+        self.assertEqual([GENERIC + " 1 new and detected"], page.texts("summary"))
+        self.assertNotIn(GENERIC, text)
+        self.assertEqual(set(), set(page.tags) - ELEMENTS)
 
 
 class WhereThePageGoesTest(InADirectory):
