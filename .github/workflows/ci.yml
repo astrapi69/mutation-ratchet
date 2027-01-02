@@ -15,6 +15,52 @@ permissions:
   contents: read
 
 jobs:
+  # Whether the change touches documentation only; .github/scripts/only-docs.py says what counts
+  # as documentation. For such a change the jobs that read none of it are skipped: the tests of
+  # the script on Windows, the Gradle build on three platforms and the two jobs of the action.
+  # What reads documentation still runs: the tests of the script on Linux (one runs the calls the
+  # README shows, one holds the start page of docs/) and the formatting check of the Gradle build,
+  # which reads the Markdown files at the top of the repository, in the job docs-formatting.
+  #
+  # The condition stands on the jobs and not on the workflow: a workflow that a filter on paths
+  # skips leaves its required checks waiting, while a job that a condition skips counts as passed
+  # where it is a required check (GitHub Docs, "Troubleshooting required status checks" and "Using
+  # conditions to control job execution", read 2027-01-02).
+  #
+  # Only the answer true skips a job: where this job fails or cannot tell, every job runs. A run
+  # started by hand compares nothing and runs every job.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      only-docs: ${{ steps.paths.outputs.only-docs }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # the whole history: the commit the change is compared with is not the one checked out
+          fetch-depth: 0
+
+      # A pull request is compared with the head of its target branch, a push with the commit the
+      # branch pointed at before it. Each comparison holds at least every file the change touches.
+      - name: Whether the change touches documentation only
+        id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          case "${EVENT}" in
+            pull_request) older="${BASE}" ;;
+            push) older="${BEFORE}" ;;
+            *) older="" ;;
+          esac
+          if [ -n "${older}" ]; then
+            python3 -I .github/scripts/only-docs.py "${older}" HEAD | tee -a "${GITHUB_OUTPUT}"
+          else
+            python3 -I .github/scripts/only-docs.py | tee -a "${GITHUB_OUTPUT}"
+          fi
+
   build:
     runs-on: ubuntu-latest
     steps:
@@ -31,6 +77,8 @@ jobs:
   # unless the call says otherwise, and on Linux that is a line feed: there a test cannot see
   # what a run on Windows writes.
   script-on-windows:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.only-docs != 'true' }}
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -47,6 +95,11 @@ jobs:
   # checksum of the wrapper jar. Baseline files written on Windows and on Linux are byte-identical
   # (line feed on every platform), so a baseline from one runner passes the check on another.
   gradle:
+    # the name each platform has by default; named here so that the job has no other name when it
+    # is skipped, which would then be the bare "gradle" of the job below
+    name: gradle (${{ matrix.os }})
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.only-docs != 'true' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -179,24 +232,60 @@ jobs:
           refused "${tag}" env GITHUB_REF=refs/heads/rehearsal ./gradlew :mutation-ratchet-gradle-plugin:publishPlugins -PprojectVersion=0.0.0 || failed=1
           exit "${failed}"
 
+  # What a change of documentation alone still has to pass of the Gradle build: its formatting
+  # check reads the Markdown files at the top of the repository (the format "misc" of Spotless,
+  # build.gradle). Every other change runs that check inside the job gradle.
+  docs-formatting:
+    needs: changes
+    if: needs.changes.outputs.only-docs == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up the JDK the build runs on
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        # v5.0.2, not v6, for the reasons the job gradle names
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+
+      - name: Check the formatting of the Markdown files
+        run: ./gradlew spotlessMiscCheck --warning-mode all
+
   # Since the gradle job runs on three platforms, its checks are named "gradle (<os>)".
   # The protection of main requires a check named "gradle"; this job reports it, green
-  # only when the build passed on every platform.
+  # only when the build passed on every platform. For a change of documentation alone the
+  # build is skipped, and this job is green only when the formatting check of the
+  # documentation passed.
   gradle-all-platforms:
     name: gradle
-    needs: gradle
+    needs: [changes, gradle, docs-formatting]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: The gradle job passed on every platform
+      - name: The gradle job passed on every platform, or the formatting check of a change of documentation alone
         env:
           RESULT: ${{ needs.gradle.result }}
+          ONLY_DOCS: ${{ needs.changes.outputs.only-docs }}
+          FORMATTING: ${{ needs.docs-formatting.result }}
         run: |
-          echo "gradle on ubuntu-latest, windows-latest and macos-latest: ${RESULT}"
-          test "${RESULT}" = success
+          if [ "${ONLY_DOCS}" = true ]; then
+            echo "documentation only: gradle ${RESULT}, the formatting check of the documentation ${FORMATTING}"
+            test "${RESULT}" = skipped
+            test "${FORMATTING}" = success
+          else
+            echo "gradle on ubuntu-latest, windows-latest and macos-latest: ${RESULT}"
+            test "${RESULT}" = success
+          fi
 
   # The action as a workflow uses it, against the fixtures of the script's tests.
   action:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.only-docs != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -572,11 +661,100 @@ jobs:
           test "${PASSING_OUTCOME}" = success
           echo "update succeeded without an upload, the check found its difference, the passing check passed"
 
+      # The page as an artifact of its own that is not zipped (html-artifact, new in 1.6.0). Where
+      # the action puts the page into its artifact, it uploads the page a second time, alone, under
+      # the name of that artifact with .html behind: after a check that fails on a difference, and
+      # in the mode compare. With a path in html-report the page is a file of the workspace and the
+      # action uploads no page, and a check that passes has none.
+      - name: check fails, and uploads its page a second time, not zipped
+        id: page-not-zipped
+        continue-on-error: true
+        uses: ./
+        with:
+          report: tests/fixtures/test-class-deleted.xml
+          baseline: tests/fixtures/all-detected.baseline.txt
+          artifact-name: baseline-and-the-page-beside
+          html-artifact: true
+
+      - name: compare uploads its page a second time, not zipped
+        id: compare-not-zipped
+        uses: ./
+        with:
+          mode: compare
+          baseline: ${{ runner.temp }}/repository/mutation-baseline.txt
+          artifact-name: page-of-compare-twice
+          html-artifact: true
+
+      - name: check fails and writes its page where html-report says, and no page is uploaded
+        id: at-a-path-not-zipped
+        continue-on-error: true
+        uses: ./
+        with:
+          report: tests/fixtures/test-weakened.xml
+          baseline: tests/fixtures/all-detected.baseline.txt
+          artifact-name: baseline-without-a-page-beside
+          html-report: ${{ runner.temp }}/page-of-the-check-once-more.html
+          html-artifact: true
+
+      - name: check passes, and uploads nothing
+        id: passing-not-zipped
+        uses: ./
+        with:
+          report: tests/fixtures/all-detected.xml
+          baseline: tests/fixtures/all-detected.baseline.txt
+          artifact-name: never-uploaded-by-a-check-that-passes
+          html-artifact: true
+
+      # The output html-artifact-url is the address upload-artifact gives for the artifact of the
+      # page, and empty where no page was uploaded.
+      - name: The calls with html-artifact had the expected results, and the two pages an address each
+        env:
+          ARTIFACTS: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts/
+          FAILED_OUTCOME: ${{ steps.page-not-zipped.outcome }}
+          FAILED: ${{ steps.page-not-zipped.outputs.exit-code }}
+          FAILED_URL: ${{ steps.page-not-zipped.outputs.html-artifact-url }}
+          COMPARE: ${{ steps.compare-not-zipped.outputs.exit-code }}
+          COMPARE_URL: ${{ steps.compare-not-zipped.outputs.html-artifact-url }}
+          AT_A_PATH_OUTCOME: ${{ steps.at-a-path-not-zipped.outcome }}
+          AT_A_PATH: ${{ steps.at-a-path-not-zipped.outputs.exit-code }}
+          AT_A_PATH_URL: ${{ steps.at-a-path-not-zipped.outputs.html-artifact-url }}
+          PAGE_AT_A_PATH: ${{ runner.temp }}/page-of-the-check-once-more.html
+          PASSING: ${{ steps.passing-not-zipped.outputs.exit-code }}
+          PASSING_URL: ${{ steps.passing-not-zipped.outputs.html-artifact-url }}
+        run: |
+          set -euo pipefail
+          an_address() {
+            case "$1" in
+              "${ARTIFACTS}"*[!0-9]*) return 1 ;;
+              "${ARTIFACTS}"?*) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+          test "${FAILED_OUTCOME}" = failure
+          test "${FAILED}" = 1
+          echo "the page of the failed check: ${FAILED_URL}"
+          an_address "${FAILED_URL}"
+          test "${COMPARE}" = 0
+          echo "the page of compare: ${COMPARE_URL}"
+          an_address "${COMPARE_URL}"
+          test "${FAILED_URL}" != "${COMPARE_URL}"
+          test "${AT_A_PATH_OUTCOME}" = failure
+          test "${AT_A_PATH}" = 1
+          test -f "${PAGE_AT_A_PATH}"
+          test -z "${AT_A_PATH_URL}"
+          test "${PASSING}" = 0
+          test -z "${PASSING_URL}"
+          echo "two pages uploaded a second time, each with its address; none for a page at a path and none for a check that passes"
+
   # The artifact of the failed check holds the 13 mutants the run still detects, the one of
   # update the 18 of the report with new tested code, and the one of the failed check on the
   # folder of mutmut the 17 mutants that run still detects.
+  #
+  # The job runs when the job action passed, whatever the job changes did: a condition of its own,
+  # since without one a job is skipped for a failed job anywhere before it.
   action-artifact:
     needs: action
+    if: ${{ !cancelled() && needs.action.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download the file the failed check uploaded
@@ -744,3 +922,90 @@ jobs:
           test "${OF_UPDATE}" = failure
           test "${OF_THE_CHECK}" = failure
           echo "no artifact for a baseline file whose name upload-artifact refuses"
+
+      # html-artifact (new in 1.6.0): the page a second time, as an artifact that is not zipped. Its
+      # name is the name of its file, the name of the first artifact with .html behind, and
+      # download-artifact gives the file as it is. The first artifact holds what it held.
+      - name: Download the page of the failed check that is not zipped
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: baseline-and-the-page-beside.html
+          path: page-not-zipped
+
+      - name: Download the artifact of that check
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: baseline-and-the-page-beside
+          path: beside-the-page
+
+      - name: The page that is not zipped is the page in the artifact, which holds the file and the page as before
+        run: |
+          set -euo pipefail
+          ls -la page-not-zipped beside-the-page
+          test "$(find page-not-zipped -type f | wc -l)" -eq 1
+          test "$(find beside-the-page -type f | wc -l)" -eq 2
+          test "$(head -c 15 page-not-zipped/baseline-and-the-page-beside.html)" = '<!DOCTYPE html>'
+          cmp page-not-zipped/baseline-and-the-page-beside.html beside-the-page/mutation-ratchet.html
+          grep -F 'PriceCalculator | total | MathMutator | Replaced integer multiplication with division' page-not-zipped/baseline-and-the-page-beside.html
+          test "$(grep -v '^#' beside-the-page/all-detected.baseline.txt | grep -c .)" = 13
+          echo "the page alone, as the file it is, and the same page in the zip beside the baseline file"
+
+      - name: Download the page of compare that is not zipped
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: page-of-compare-twice.html
+          path: compare-not-zipped
+
+      - name: Download the artifact of that call of compare
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: page-of-compare-twice
+          path: compare-zipped
+
+      - name: The page of compare that is not zipped is the page in its artifact
+        run: |
+          set -euo pipefail
+          ls -la compare-not-zipped compare-zipped
+          test "$(find compare-not-zipped -type f | wc -l)" -eq 1
+          test "$(find compare-zipped -type f | wc -l)" -eq 1
+          test "$(head -c 15 compare-not-zipped/page-of-compare-twice.html)" = '<!DOCTYPE html>'
+          cmp compare-not-zipped/page-of-compare-twice.html compare-zipped/mutation-ratchet.html
+          grep -F 'not committed yet' compare-not-zipped/page-of-compare-twice.html
+          echo "the page of compare alone, as the file it is, and the same page in the zip"
+
+      # No page was uploaded where html-report named a file for it, and none for a check that
+      # passed; the first of the two calls uploaded its artifact with the file alone.
+      - name: The page of the check whose page went where html-report says is not there
+        id: no-page-for-a-path
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: baseline-without-a-page-beside.html
+          path: never-uploaded-page
+
+      - name: The page of the check that passed is not there
+        id: no-page-for-a-pass
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: never-uploaded-by-a-check-that-passes.html
+          path: never-uploaded-page-either
+
+      - name: Download the artifact of the check whose page went where html-report says
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: baseline-without-a-page-beside
+          path: without-a-page-beside
+
+      - name: Neither page was found, and the artifact of the first of the two calls holds the file alone
+        env:
+          FOR_A_PATH: ${{ steps.no-page-for-a-path.outcome }}
+          FOR_A_PASS: ${{ steps.no-page-for-a-pass.outcome }}
+        run: |
+          set -euo pipefail
+          test "${FOR_A_PATH}" = failure
+          test "${FOR_A_PASS}" = failure
+          ls -la without-a-page-beside
+          test "$(find without-a-page-beside -type f | wc -l)" -eq 1
+          test "$(grep -v '^#' without-a-page-beside/all-detected.baseline.txt | grep -c .)" = 14
+          echo "no page uploaded for a page at a path, and none for a check that passes"

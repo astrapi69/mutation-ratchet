@@ -59,6 +59,18 @@ inputs:
       action ends with 2.
     required: false
     default: ''
+  html-artifact:
+    description: >-
+      true uploads the HTML page a second time, as an artifact of its own that is not zipped: the
+      artifact of artifact-name is a zip to download, and this one is the page itself, a file
+      GitHub serves as HTML. It has the name of that artifact with .html behind
+      (mutation-baseline.html by default) and is uploaded wherever the action puts the page into
+      the artifact: after a check that fails on a difference, and in the mode compare. Where
+      html-report names a file, the page is a file of the workspace and the action uploads no
+      page; where artifact-name is empty, it uploads nothing. Every other value (the default:
+      false) uploads no such artifact.
+    required: false
+    default: 'false'
   strictness:
     description: >-
       How strictly check treats differences: strict (the default) fails on every difference;
@@ -78,6 +90,13 @@ outputs:
       with 1 then: the one case in which 1 is not the code of a difference. The output is set
       before the upload, so it holds the code of the ratchet where the upload fails as well.
     value: ${{ steps.ratchet.outputs.exit-code }}
+  html-artifact-url:
+    description: >-
+      The address of the artifact that holds the page alone, where html-artifact is true and the
+      page was uploaded; empty in every other case. It is the output artifact-url of
+      upload-artifact: the address works for a signed-in user, for as long as the artifact is
+      kept.
+    value: ${{ steps.page-upload.outputs.artifact-url }}
 
 runs:
   using: composite
@@ -232,6 +251,37 @@ runs:
         include-hidden-files: true
         if-no-files-found: error
 
+    # html-artifact: the page once more, as an artifact that is not zipped. The page is the one in
+    # the folder of the artifact above, so it is the page of this call or none: after a failed
+    # check the one the step of the rewritten file named, after compare the one compare wrote.
+    # With archive false, upload-artifact takes one file and names the artifact after it, whatever
+    # name it is given; so the page is copied into a folder of its own under the name of the
+    # artifact above with .html behind, and that folder is uploaded, for the reasons above.
+    - name: The page as a file of its own
+      id: page
+      if: inputs.html-artifact == 'true' && steps.artifact.outputs.path != ''
+      shell: bash
+      env:
+        NAME: ${{ inputs.artifact-name }}
+        PAGE: ${{ inputs.mode == 'compare' && steps.ratchet.outputs.page || steps.rewritten.outputs.page }}
+      run: |
+        set -euo pipefail
+        if [ -n "${PAGE}" ] && [ -f "${PAGE}" ]; then
+          folder="$(mktemp -d "${RUNNER_TEMP}/mutation-ratchet.XXXXXX")"
+          cp -- "${PAGE}" "${folder}/${NAME}.html"
+          echo "folder=${folder}" >> "${GITHUB_OUTPUT}"
+        fi
+
+    - name: Upload the page, not zipped
+      id: page-upload
+      if: steps.page.outputs.folder != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        path: ${{ steps.page.outputs.folder }}
+        archive: false
+        include-hidden-files: true
+        if-no-files-found: error
+
     # Below the ratchet's section of the job summary: where the file is, once it is uploaded. The
     # script writes no section for compare, so the sentence on its page gets a heading here.
     - name: Name the artifact in the job summary
@@ -253,6 +303,16 @@ runs:
         else
           printf 'The written file is in the artifact `%s` of this run.\n\n' "${NAME}" >> "${GITHUB_STEP_SUMMARY}"
         fi
+
+    - name: Name the page that is not zipped in the job summary
+      if: steps.page-upload.outputs.artifact-url != ''
+      shell: bash
+      env:
+        NAME: ${{ inputs.artifact-name }}
+        URL: ${{ steps.page-upload.outputs.artifact-url }}
+      run: |
+        set -euo pipefail
+        printf 'The page alone, not zipped, is the artifact [`%s.html`](%s) of this run.\n\n' "${NAME}" "${URL}" >> "${GITHUB_STEP_SUMMARY}"
 
     - name: Result
       if: steps.ratchet.outputs.exit-code != '0'

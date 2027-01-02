@@ -7,17 +7,22 @@ page again and holds the committed one against it, byte by byte, so that an exam
 page the script no longer writes. After a change of the page, write them again:
 
     python3 tests/test_example_pages.py --write
+
+The folder docs is what GitHub Pages serves of the repository, under its name
+(https://astrapi69.github.io/mutation-ratchet/): its start page leads to every example.
 """
 import os
 import shutil
 import sys
 import tempfile
 import unittest
+from html.parser import HTMLParser
 
 from support import SCRIPTS, fixture, run_script
 
 SCRIPT = "mutation-ratchet.py"
-EXAMPLES = os.path.join(SCRIPTS, "docs", "examples")
+DOCS = os.path.join(SCRIPTS, "docs")
+EXAMPLES = os.path.join(DOCS, "examples")
 BASELINE = "mutation-baseline.txt"
 BEFORE = "mutation-baseline-before.txt"
 # Of each page: its name, the exit code of the call that writes it, the fixtures the call reads with
@@ -67,6 +72,50 @@ class ExamplePagesTest(unittest.TestCase):
     def test_the_folder_holds_no_page_that_is_not_an_example(self):
         self.assertEqual(sorted(name for name, _, _, _ in PAGES),
                          sorted(name for name in os.listdir(EXAMPLES) if name.endswith(".html")))
+
+
+class Addresses(HTMLParser):
+    """Every address a page leads to or loads from."""
+
+    def __init__(self):
+        super().__init__()
+        self.found = []
+
+    def handle_starttag(self, tag, attrs):
+        self.found += [value for name, value in attrs if name in ("href", "src")]
+
+
+class StartPageTest(unittest.TestCase):
+    """docs/index.html, the page at the address of the site."""
+
+    def setUp(self):
+        with open(os.path.join(DOCS, "index.html"), encoding="utf-8") as handle:
+            addresses = Addresses()
+            addresses.feed(handle.read())
+        self.addresses = addresses.found
+
+    def test_the_start_page_leads_to_every_example(self):
+        self.assertEqual(sorted("examples/" + name for name, _, _, _ in PAGES),
+                         sorted(address for address in self.addresses if address.startswith("examples/")))
+
+    def test_an_address_inside_the_site_is_relative_and_leads_to_a_file(self):
+        # the site lies under /mutation-ratchet/, so an address from the root of the host would leave it
+        inside = [address for address in self.addresses if "://" not in address]
+        self.assertNotEqual([], inside)
+        for address in inside:
+            with self.subTest(address=address):
+                self.assertFalse(address.startswith("/"), address)
+                self.assertTrue(os.path.isfile(os.path.join(DOCS, *address.split("/"))), address)
+
+    def test_an_address_outside_the_site_is_one_of_https(self):
+        for address in self.addresses:
+            if "://" in address:
+                with self.subTest(address=address):
+                    self.assertTrue(address.startswith("https://"), address)
+
+    def test_the_site_is_served_without_jekyll(self):
+        # GitHub Pages runs a folder through Jekyll unless this empty file lies at its top
+        self.assertEqual(0, os.path.getsize(os.path.join(DOCS, ".nojekyll")))
 
 
 def write_examples():

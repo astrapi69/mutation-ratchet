@@ -134,6 +134,7 @@ With Gradle and the [gradle-pitest-plugin](https://github.com/szpak/gradle-pites
 | `artifact-name` | `mutation-baseline` | the name of the uploaded artifact: when `check` finds a difference, the file as the run would write it, and beside it the HTML page of what changed; with `update`, the file it wrote; with `compare`, its page alone. Empty for no upload |
 | `strictness` | `strict` | `strict` (default) fails on every difference; `lenient` fails only on a mutant that is no longer detected and reports deletions (`gone from the report`) and newly detected mutants (`new and detected`) as information |
 | `html-report` | (empty) | the file for the [HTML page](#an-html-page-of-what-changed) of a check. Empty: the page of a check that fails on a difference goes into the artifact, as `mutation-ratchet.html`, and nothing is written into the workspace; with `artifact-name` empty too, no page is written. With a path: every check that does its work writes the page there, and the artifact holds the file alone. `compare` writes its page there too, and uploads nothing then; empty, its page goes into the artifact, and with `artifact-name` empty too it ends with 2 |
+| `html-artifact` | `false` | `true` uploads the page a second time, as an artifact of its own that is not zipped, which a browser shows as the page it is: `<artifact-name>.html`, wherever the action puts the page into the artifact, so after a check that fails on a difference and after `compare`. With a path in `html-report` no page is uploaded, and with `artifact-name` empty nothing is (see below; new in 1.6.0) |
 
 After a check that fails on a difference the artifact holds two files: the baseline file as the run would write it,
 and `mutation-ratchet.html`, the page of what changed, so a workflow that takes every file of the artifact gets the
@@ -160,6 +161,25 @@ artifact. With `artifact-name` empty as well the page has no place, and the acti
 read. What git has to hold, and the steps for a pull request, are under
 [The older state from git](#the-older-state-from-git).
 
+The input `html-artifact` is new in 1.6.0. An artifact is a zip: to see the page of a failed check, a reader
+downloads the zip, unpacks it and opens the file. With `html-artifact: true` the action uploads the page a second
+time, as an artifact of its own that is not zipped, and of such an artifact GitHub says: "If your browser supports
+viewing the file type natively, you can view files directly in your browser. This is great for simple HTML files
+(without links to CSS or JS), images, or markdown."
+([GitHub Changelog, 2026-02-26](https://blog.github.com/changelog/2026-02-26-github-actions-now-supports-uploading-and-downloading-non-zipped-artifacts/));
+the page is such a file. Measured on run 53290672694 (2027-01-02): the address GitHub's API gives for the download of
+the page the action uploaded that way answers with `Content-Type: text/html` and `Content-Disposition: inline`, the
+one of the zip with `application/zip` and `attachment`. The second artifact has the name of the first with `.html` behind,
+`mutation-baseline.html` by default, since upload-artifact names an artifact that is not zipped after its file. It is
+uploaded wherever the action puts the page into the first artifact, so after a check that fails on a difference and
+after `compare`, and the first artifact holds what it holds without the input. The job summary links the second
+artifact, and the output `html-artifact-url` holds its address for a later step, one that writes a comment on the
+pull request for example; the address works for a signed-in user ("Users must be logged-in in order for this URL to
+work", README of upload-artifact v7.0.2). With a path in `html-report` the page is a file of the workspace, and the
+action uploads no page, as before; a step of the workflow that uploads that file with `archive: false` gives the same.
+With `artifact-name` empty nothing is uploaded, and a check that passes has no page. Two calls in one job that both
+upload have two names already, and so have their pages.
+
 The default `artifact-name` is the same in every mode, `mutation-baseline`, and in one job a name is taken once: a
 second upload under it fails with "(409) Conflict: an artifact with this name already exists on the workflow run", and
 the step of the action with it. So a job that calls the action twice gives each call that uploads a name of its own,
@@ -177,6 +197,9 @@ older state, Python is 3.5, 3.6 or 3.7, or the script met an error it does not e
 1 is the code of a difference alone, but for a Python too old to read the script, see below. The action fails on 1
 and 2. With `strictness: lenient`, exit code 1 means only that a previously detected mutant survives as a regression;
 code that was deleted or newly covered does not fail the check.
+
+The output `html-artifact-url` (new in 1.6.0) is the address of the artifact that holds the page alone, where
+`html-artifact` is `true` and the page was uploaded, and empty in every other case.
 
 The action runs `python3` with the standard library only. Its tests run on `ubuntu-latest` (an Ubuntu 26.04 image with
 Python 3.14 in December 2026); other runners are not tested yet.
@@ -703,7 +726,8 @@ are marked `(information)`. For the run above:
 If this is the intended state, rewrite the file and commit it: `mutation-ratchet.py update <mutations.xml> tests/fixtures/all-detected.baseline.txt`.
 ```
 
-Below it the action names the artifact that holds the file, and the page beside it. A check without a difference
+Below it the action names the artifact that holds the file, and the page beside it; with `html-artifact: true` it
+links the artifact that holds the page alone. A check without a difference
 writes one line, `update` one line with the number of lines it wrote. Every field of a mutant is a code span, so that
 GitHub shows a class or a description as it is, without turning a part of it into a mention, a link or math.
 
@@ -803,7 +827,8 @@ ends with 2. A check whose page cannot be written says so on standard error and 
 that ends with 2 writes no page.
 
 The action puts the page of a failed check into its artifact, see the input `html-report` under
-[Usage as a GitHub Action](#usage-as-a-github-action). With `mode: compare` it writes the page of one file against
+[Usage as a GitHub Action](#usage-as-a-github-action); with `html-artifact: true` it uploads the page once more as an
+artifact that is not zipped, which a browser shows as the page (new in 1.6.0). With `mode: compare` it writes the page of one file against
 its older state in git, see the same section and the steps for a pull request
 [below](#the-older-state-from-git); that mode is new in 1.5.0 (#106), and the action has no
 call for two files. The Java library, the Maven plugin and the Gradle plugin do not write the page; a build that runs
