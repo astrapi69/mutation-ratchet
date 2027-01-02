@@ -1,6 +1,71 @@
 ## Change log
 ----------------------
 
+Version 1.5.0
+-------------
+
+The changes since 1.4.0: the GitHub Action has a mode `compare`, which writes the HTML page of what changed in the
+baseline file since a revision of git, and the script asks for the version of Python before it does anything else:
+on Python 3.5, 3.6 and 3.7 a call ends with exit code 2 and one line. What the exit codes mean and the format of the
+baseline file do not change, and `check` and `update` of the action take their inputs as before. One change can
+break what worked with 1.4.0, under CHANGED: the script needs Python 3.8 or newer for every call, and on Python 3.7
+the check of a report of PIT, the HTML page and `compare` ran until now. The action needs it too, since it runs the
+script with the `python3` of its runner. The Java library, the Maven plugin and the Gradle plugin are the code of
+1.4.0 under a new version number: between `v1.4.0` and this release only the script, its tests, `action.yml`, the CI
+workflow, the README with its image, `.gitattributes`, this file and the version in `gradle.properties` changed.
+`develop` carried 1.4.1-SNAPSHOT and no snapshot of this cycle was published; the release is 1.5.0, since the mode
+`compare` and the input `revision` of the action are new.
+
+ADDED:
+
+- the GitHub Action has a mode `compare`: `mode: compare` writes the HTML page of what changed in the baseline file
+  since a revision of git, which the script could do since 1.4.0 and the action could not. The new input `revision`
+  names the commit of the older state, by whatever git reads as one commit; empty, it is `HEAD`. The newer state is
+  the file as it is in the workspace. The page goes to the file `html-report` names, and nothing is uploaded then;
+  with `html-report` empty it goes into the artifact, as `mutation-ratchet.html` alone, and the job summary names the
+  artifact; with `artifact-name` empty as well the page has no place, and the action ends with 2. The mode reads no
+  report and no `strictness` and judges nothing, so a difference is no exit code 1: the output `exit-code` is 0 when
+  the page is written, with or without a difference, and 2 when the script or the action cannot write it (for a
+  Python older than 3.5 see CHANGED). The action has no call for two baseline files, which the script has. As with
+  the script, git has to be 2.30.0 or later and has to hold the commit of the revision, while `actions/checkout`
+  fetches a single commit by default. The README shows the steps for a pull request, with the whole history checked
+  out and the merge base as the revision (#106, #107, #108)
+
+CHANGED:
+
+- the input `report` of the action is no longer marked as required, because `compare` reads no report. Nothing
+  changes for `check` and `update`: without a report they end with 2, as before, since GitHub does not stop a run
+  for a required input that is missing (#106, #107)
+- the script needs Python 3.8 or newer and says so: on Python 3.5, 3.6 and 3.7 every call ends with exit code 2 and
+  one line on standard error, `mutation-ratchet.py: needs Python 3.8 or newer, this is Python 3.7` with the version
+  it runs on, before it reads or writes anything. This can break what worked with 1.4.0: on Python 3.7 the script of
+  1.4.0 checked a report of PIT, wrote the HTML page and ran `compare`; what it could not read there was a folder of
+  mutmut, which ended with 2 (measured in the image `python:3.7` of Docker Hub, Python 3.7.17). The action runs the
+  script with the `python3` of its runner, so on a runner with such a Python its `check` and `update` end with 2 as
+  well (read in `action.yml`, not run). Python 3.7 has been end-of-life since 2023-06-27. A Python older than 3.5
+  cannot read the script, which holds syntax Python has since 3.5, and does not get as far as that line: on Python
+  3.4 and on Python 2.7 every call ends with a `SyntaxError` and exit code 1, the code of a difference, as it did
+  with 1.4.0 (measured in the images `python:3.4` and `python:2.7`, Python 3.4.10 and 2.7.18, nine calls of each
+  script). The README names 3.8 as the oldest Python, and the three runs that measured the script on Python 2.7 and
+  3.4 to 3.9 (#104)
+
+FIXED:
+
+- on Python 3.5 and 3.6 the script of 1.4.0 ended a call with a traceback and exit code 1, the code of a
+  difference: `sys.stdout.reconfigure`, which Python has since 3.7, was called outside the place that turns an
+  unexpected error into 2 (measured in the images `python:3.5` and `python:3.6` of Docker Hub, Python 3.5.10 and
+  3.6.15, for each of the calls tried there, 9 and 8; the entry of 1.4.0 gave it as read in the code and not run).
+  On those two the script now ends with 2 and the line named under CHANGED. Python 3.4 and Python 2.7 end as they
+  did, see there (#104)
+- the README said that the artifact of the action holds the baseline file under the name it has. One kind of name
+  it cannot hold: `actions/upload-artifact` refuses a file whose name holds one of `"`, `:`, `<`, `>`, `|`, `*`,
+  `?`, a carriage return or a line feed. With such a baseline file the upload fails, and the step of the action with
+  it: after a check that fails on a difference, and after an `update` that wrote the file, whose `exit-code` is 0
+  all the same. Nothing of that behaviour changes: the README now names the signs and `artifact-name: ''` as the way
+  to run such a file without an upload. The failed upload and the call without an upload were both measured with a
+  colon in the name, and the CI holds the failed upload for it, after an `update` and after a check that fails on a
+  difference (#109)
+
 Version 1.4.0
 -------------
 
