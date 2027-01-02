@@ -14,6 +14,13 @@ The script and the GitHub Action also read the folder [mutmut](https://github.co
 project: see [Usage with mutmut](#usage-with-mutmut). The Maven plugin, the Gradle plugin and the Java library read
 PIT's report only.
 
+A failed check names the mutants that changed: in the log, in the job summary of GitHub Actions, and on an
+[HTML page](#an-html-page-of-what-changed) that stands alone and opens in any browser.
+
+![The HTML page of a failed check: 13 of 15 mutants detected in the report, 15 in the baseline file, 2 no longer
+detected, a bar of these shares, and the two mutants by their lines under their
+class](docs/images/html-page-check-light.png)
+
 ## From the book
 
 This tool grew out of the book [*Mutation Testing in der Praxis: Testqualität messen mit Java und
@@ -742,14 +749,36 @@ python3 mutation-ratchet.py check target/pit-reports/mutations.xml mutation-base
 python3 mutation-ratchet.py compare older-baseline.txt mutation-baseline.txt --html=baseline-diff.html
 ```
 
-The page of a check says what the log says, in sentences: the report, the number of detected mutants the file holds,
-the three counts, and then every changed mutant with its kind of change (`no longer detected`, `gone from the
-report`, `new and detected`; with `lenient` the two kinds that do not fail the check are marked `(information)`). A
-mutant stands as its line in the file, under the class the line begins with, for mutmut the module. Every changed
-mutant is on the page: the 200 rows of the job summary come from the size GitHub allows a summary, and a file has no
-such limit. A check without a difference writes a page that says so. Apart from a page it cannot write or refuses to
-write (both below), `check` prints and returns what it does without the option, and it still never writes the
-baseline file.
+![The page of a check of a folder of mutmut, on a dark screen: 13 of 18 mutants detected in the report, 6 gone from
+the report and 1 new and detected, each with its line under its module](docs/images/html-page-check-dark.png)
+
+The page of a check shows first what a reader asks first: under its title stand the figures of the report, of the
+baseline file and of each kind of change, and a bar of their shares, the lines of the file that stay as they are and
+then the changed ones. Below them it says what the log says, in sentences: the report, the number of detected mutants
+the file holds, the three counts, and then every changed mutant with its kind of change (`no longer detected`, `gone
+from the report`, `new and detected`; with `lenient` the two kinds that do not fail the check are marked
+`(information)`, in the figures too). A mutant stands as its line in the file, under the class the line begins with,
+for mutmut the module; such a part folds with a click, and beside its name stand the counts of its kinds. A row has
+the colour of its kind and a sign in front, a minus for a mutant the file loses and a plus for a new one; the kind
+stands in words in every row, so the page reads without its colours. It takes the light or the dark colours the
+reader's system asks for. The figures, the bar, the parts that fold and the dark colours are new in 1.6.0.
+
+Every changed mutant is on the page: the 200 rows of the job summary come from the size GitHub allows a summary, and
+a file has no such limit. A check without a difference writes a page that says so. Apart from a page it cannot write
+or refuses to write (both below), `check` prints and returns what it does without the option, and it still never
+writes the baseline file.
+
+Three pages as the script writes them lie in [`docs/examples`](docs/examples), written from the fixtures of the tests;
+a test holds each against what the script writes, so none shows a page of an older version:
+
+- [`check-pit-test-class-deleted.html`](docs/examples/check-pit-test-class-deleted.html): a check of PIT's report
+  after a test class was deleted, with 2 mutants that are no longer detected (the picture at the top of this file)
+- [`check-mutmut-function-renamed.html`](docs/examples/check-mutmut-function-renamed.html): a check of the folder of
+  mutmut after a helper was renamed, with 6 mutants gone from the report and 1 new one (the picture above)
+- [`compare-new-tested-code.html`](docs/examples/compare-new-tested-code.html): `compare` of two baseline files with
+  new tested code between them, 3 new lines
+
+GitHub shows such a file as its source: download it and open it to see the page.
 
 `--html=<file>` names the file. `--html` alone writes `mutation-ratchet.html` beside the report: into the folder of
 `mutations.xml`, and for mutmut beside the folder `mutants`, never inside it. By default that is the directory mutmut
@@ -759,11 +788,12 @@ that starts with `--`, at any place behind the mode; a file whose name starts wi
 front, as `./--name`.
 
 `compare` takes an older and a newer baseline file and shows the lines the newer one no longer holds (`no longer in
-the file`) and its new ones (`new in the file`). It reads each file as `check` reads the baseline file, so the order
-of the lines and the comments play no part, and a line that stands twice counts twice. It judges nothing: it ends
-with 0 when it wrote the page, with or without a difference, and with 2 when it cannot read a file or write the page.
-A baseline file holds detected mutants only, so two versions of it show that a mutant is no longer in the file, and
-not whether it is no longer detected or gone from the report; a check against the report tells that.
+the file`) and its new ones (`new in the file`); its figures are the detected mutants of the two states and these two
+counts. It reads each file as `check` reads the baseline file, so the order of the lines and the comments play no
+part, and a line that stands twice counts twice. It judges nothing: it ends with 0 when it wrote the page, with or
+without a difference, and with 2 when it cannot read a file or write the page. A baseline file holds detected mutants
+only, so two versions of it show that a mutant is no longer in the file, and not whether it is no longer detected or
+gone from the report; a check against the report tells that.
 
 The page is one file that stands alone: its style is inside it, it has no script and it loads nothing, so it opens
 from an artifact or from a mail. Every line, every name of a file and the call that rewrites the file are encoded for
