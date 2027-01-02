@@ -15,6 +15,52 @@ permissions:
   contents: read
 
 jobs:
+  # Whether the change touches documentation only; .github/scripts/only-docs.py says what counts
+  # as documentation. For such a change the jobs that read none of it are skipped: the tests of
+  # the script on Windows, the Gradle build on three platforms and the two jobs of the action.
+  # What reads documentation still runs: the tests of the script on Linux (one runs the calls the
+  # README shows, one holds the start page of docs/) and the formatting check of the Gradle build,
+  # which reads the Markdown files at the top of the repository, in the job docs-formatting.
+  #
+  # The condition stands on the jobs and not on the workflow: a workflow that a filter on paths
+  # skips leaves its required checks waiting, while a job that a condition skips counts as passed
+  # where it is a required check (GitHub Docs, "Troubleshooting required status checks" and "Using
+  # conditions to control job execution", read 2027-01-02).
+  #
+  # Only the answer true skips a job: where this job fails or cannot tell, every job runs. A run
+  # started by hand compares nothing and runs every job.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      only-docs: ${{ steps.paths.outputs.only-docs }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # the whole history: the commit the change is compared with is not the one checked out
+          fetch-depth: 0
+
+      # A pull request is compared with the head of its target branch, a push with the commit the
+      # branch pointed at before it. Each comparison holds at least every file the change touches.
+      - name: Whether the change touches documentation only
+        id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          case "${EVENT}" in
+            pull_request) older="${BASE}" ;;
+            push) older="${BEFORE}" ;;
+            *) older="" ;;
+          esac
+          if [ -n "${older}" ]; then
+            python3 -I .github/scripts/only-docs.py "${older}" HEAD | tee -a "${GITHUB_OUTPUT}"
+          else
+            python3 -I .github/scripts/only-docs.py | tee -a "${GITHUB_OUTPUT}"
+          fi
+
   build:
     runs-on: ubuntu-latest
     steps:
@@ -31,6 +77,8 @@ jobs:
   # unless the call says otherwise, and on Linux that is a line feed: there a test cannot see
   # what a run on Windows writes.
   script-on-windows:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.only-docs != 'true' }}
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -47,6 +95,11 @@ jobs:
   # checksum of the wrapper jar. Baseline files written on Windows and on Linux are byte-identical
   # (line feed on every platform), so a baseline from one runner passes the check on another.
   gradle:
+    # the name each platform has by default; named here so that the job has no other name when it
+    # is skipped, which would then be the bare "gradle" of the job below
+    name: gradle (${{ matrix.os }})
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.only-docs != 'true' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -179,24 +232,60 @@ jobs:
           refused "${tag}" env GITHUB_REF=refs/heads/rehearsal ./gradlew :mutation-ratchet-gradle-plugin:publishPlugins -PprojectVersion=0.0.0 || failed=1
           exit "${failed}"
 
+  # What a change of documentation alone still has to pass of the Gradle build: its formatting
+  # check reads the Markdown files at the top of the repository (the format "misc" of Spotless,
+  # build.gradle). Every other change runs that check inside the job gradle.
+  docs-formatting:
+    needs: changes
+    if: needs.changes.outputs.only-docs == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up the JDK the build runs on
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        # v5.0.2, not v6, for the reasons the job gradle names
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+
+      - name: Check the formatting of the Markdown files
+        run: ./gradlew spotlessMiscCheck --warning-mode all
+
   # Since the gradle job runs on three platforms, its checks are named "gradle (<os>)".
   # The protection of main requires a check named "gradle"; this job reports it, green
-  # only when the build passed on every platform.
+  # only when the build passed on every platform. For a change of documentation alone the
+  # build is skipped, and this job is green only when the formatting check of the
+  # documentation passed.
   gradle-all-platforms:
     name: gradle
-    needs: gradle
+    needs: [changes, gradle, docs-formatting]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: The gradle job passed on every platform
+      - name: The gradle job passed on every platform, or the formatting check of a change of documentation alone
         env:
           RESULT: ${{ needs.gradle.result }}
+          ONLY_DOCS: ${{ needs.changes.outputs.only-docs }}
+          FORMATTING: ${{ needs.docs-formatting.result }}
         run: |
-          echo "gradle on ubuntu-latest, windows-latest and macos-latest: ${RESULT}"
-          test "${RESULT}" = success
+          if [ "${ONLY_DOCS}" = true ]; then
+            echo "documentation only: gradle ${RESULT}, the formatting check of the documentation ${FORMATTING}"
+            test "${RESULT}" = skipped
+            test "${FORMATTING}" = success
+          else
+            echo "gradle on ubuntu-latest, windows-latest and macos-latest: ${RESULT}"
+            test "${RESULT}" = success
+          fi
 
   # The action as a workflow uses it, against the fixtures of the script's tests.
   action:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.only-docs != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -575,8 +664,12 @@ jobs:
   # The artifact of the failed check holds the 13 mutants the run still detects, the one of
   # update the 18 of the report with new tested code, and the one of the failed check on the
   # folder of mutmut the 17 mutants that run still detects.
+  #
+  # The job runs when the job action passed, whatever the job changes did: a condition of its own,
+  # since without one a job is skipped for a failed job anywhere before it.
   action-artifact:
     needs: action
+    if: ${{ !cancelled() && needs.action.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download the file the failed check uploaded
