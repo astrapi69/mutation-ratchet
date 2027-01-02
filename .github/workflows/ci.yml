@@ -305,7 +305,8 @@ jobs:
           grep -F 'PriceCalculator | total | MathMutator | Replaced integer multiplication with division' "${PAGE}"
           echo "the page of the check is where html-report says"
 
-      # The artifact holds the files of a call whatever the baseline file is called. This name starts
+      # The artifact holds the files of a call under the name the baseline file has, apart from the
+      # names upload-artifact refuses, which the last two steps of this job pin. This name starts
       # with a dot, and upload-artifact leaves such a file out unless it is told to take it; and it
       # holds brackets, which upload-artifact reads as a pattern where it is given the path of a file.
       - name: A baseline file whose name starts with a dot and holds brackets
@@ -474,6 +475,49 @@ jobs:
           test "${CHECK_WITHOUT_REPORT}" = 2
           echo "the calls of compare as expected"
 
+      # What upload-artifact does not take: a file whose name holds one of " : < > | * ? or a line
+      # break. The action uploads the folder, and upload-artifact refuses the file in it by its
+      # name. update wrote the file before that, so the output exit-code is 0 and the step of the
+      # action fails in its upload. A check that finds a difference fails anyway; its artifact is
+      # missing too, which the job action-artifact reads.
+      - name: update writes a baseline file whose name holds a colon, and its upload fails
+        id: colon-name
+        continue-on-error: true
+        uses: ./
+        with:
+          mode: update
+          report: tests/fixtures/new-tested-code.xml
+          baseline: ${{ runner.temp }}/base:line.txt
+          artifact-name: never-uploaded-for-the-name-of-its-file
+
+      - name: A baseline file whose name holds a colon, for a check
+        run: cp tests/fixtures/all-detected.baseline.txt "${RUNNER_TEMP}/checked:base.txt"
+
+      - name: check fails on its difference with such a file, and the upload fails as well
+        id: colon-name-checked
+        continue-on-error: true
+        uses: ./
+        with:
+          report: tests/fixtures/test-weakened.xml
+          baseline: ${{ runner.temp }}/checked:base.txt
+          artifact-name: never-uploaded-for-the-name-of-its-file-either
+
+      - name: The calls with the colon did their work and failed in the upload
+        env:
+          OUTCOME: ${{ steps.colon-name.outcome }}
+          CODE: ${{ steps.colon-name.outputs.exit-code }}
+          WRITTEN: ${{ runner.temp }}/base:line.txt
+          CHECKED_OUTCOME: ${{ steps.colon-name-checked.outcome }}
+          CHECKED: ${{ steps.colon-name-checked.outputs.exit-code }}
+        run: |
+          set -euo pipefail
+          test "${CODE}" = 0
+          test "$(grep -v '^#' "${WRITTEN}" | grep -c .)" = 18
+          test "${OUTCOME}" = failure
+          test "${CHECKED}" = 1
+          test "${CHECKED_OUTCOME}" = failure
+          echo "update wrote its file and the check found its difference; upload-artifact took neither file"
+
   # The artifact of the failed check holds the 13 mutants the run still detects, the one of
   # update the 18 of the report with new tested code, and the one of the failed check on the
   # folder of mutmut the 17 mutants that run still detects.
@@ -618,3 +662,31 @@ jobs:
             exit 1
           fi
           echo "the page alone, against HEAD"
+
+      # The two calls with a colon in the name of the baseline file: upload-artifact took neither
+      # file, so the run has neither artifact.
+      - name: The artifact of update with a colon in the name of its file is not there
+        id: no-artifact-of-update
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: never-uploaded-for-the-name-of-its-file
+          path: never-uploaded
+
+      - name: The artifact of the check with a colon in the name of its file is not there
+        id: no-artifact-of-the-check
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: never-uploaded-for-the-name-of-its-file-either
+          path: never-uploaded-either
+
+      - name: Neither artifact was found
+        env:
+          OF_UPDATE: ${{ steps.no-artifact-of-update.outcome }}
+          OF_THE_CHECK: ${{ steps.no-artifact-of-the-check.outcome }}
+        run: |
+          set -euo pipefail
+          test "${OF_UPDATE}" = failure
+          test "${OF_THE_CHECK}" = failure
+          echo "no artifact for a baseline file whose name upload-artifact refuses"
